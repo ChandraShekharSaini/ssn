@@ -40,35 +40,33 @@ def create_super_admin(email: str, name: str, password: str) -> None:
 # otherwise the demo default below is used.
 SEED_PASSWORD = os.environ.get("SEED_PASSWORD") or "Demo@12345"
 SUPER_ADMIN = ("Mayank", "mayank@screetract.com")
-# One brand admin, one manager per sub-brand, and a receptionist on the Ventara desk.
-SEED_ADMIN = ("Brand Admin", "brandadmin@amberstoneproperties.com")
+# One brand admin, one manager per sub-brand, and a receptionist per desk.
+SEED_ADMIN = ("Brand Admin", "brandadmin@ssaindia.com")
 SEED_MANAGERS = [
-    ("Ventara Manager", "ventara.manager@amberstoneproperties.com"),
-    ("Illumina Manager", "illumina.manager@amberstoneproperties.com"),
-    ("Elanza Manager", "elanza.manager@amberstoneproperties.com"),
-    ("Corporate Office Manager", "corporateoffice.manager@amberstoneproperties.com"),
+    ("Moon & Baker Manager", "moonbaker.manager@ssaindia.com"),
+    ("Tentuff Manager", "tentuff.manager@ssaindia.com"),
 ]
 # (name, email, sub-brand the receptionist works on)
-SEED_RECEPTIONISTS = [("Ventara Receptionist", "ventara.receptionist@amberstoneproperties.com", "Ventara")]
-SEED_BRAND = ("Amberstone", "Amberstone hospitality group")
+SEED_RECEPTIONISTS = [
+    ("Moon & Baker Receptionist", "moonbaker.receptionist@ssaindia.com", "Moon & Baker"),
+    ("Tentuff Receptionist", "tentuff.receptionist@ssaindia.com", "Tentuff"),
+]
+SEED_BRAND = ("SSA India", "SSA India: premium aluminium windows, doors and security solutions")
 
 # Explicit volume per sub-brand so each assignee/dashboard slice has real shape.
 # (name, owner email, description, demo lead count)
 SEED_SUB_BRANDS = [
-    ("Ventara", "ventara.manager@amberstoneproperties.com", "Flagship residential check-ins", 28),
-    ("Illumina", "illumina.manager@amberstoneproperties.com", "Boutique commercial suites", 18),
-    ("Elanza", "elanza.manager@amberstoneproperties.com", "Premium retail podium", 12),
-    ("Corporate Office", "corporateoffice.manager@amberstoneproperties.com", "HQ visitor and guest check-ins", 10),
+    ("Moon & Baker", "moonbaker.manager@ssaindia.com", "Engineered Elegance: premium aluminium windows and doors", 28),
+    ("Tentuff", "tentuff.manager@ssaindia.com", "Stay Protected: Australian-designed security doors and windows", 22),
 ]
 
-# One named showcase lead per sub-brand (plus a second for the flagship).
+# One named showcase lead per sub-brand (plus a second for Moon & Baker).
 # (full_name, email, phone, sub_brand, reason)
 SEED_LEADS = [
-    ("Neha Verma", "neha.verma@example.com", "+919820012345", "Ventara", "Site visit for 2BHK"),
-    ("Vikram Rao", "vikram.rao@example.com", "+919844455667", "Ventara", "Handover walkthrough"),
-    ("Karan Mehta", "karan.mehta@example.com", "+919811122334", "Illumina", "Office space tour"),
-    ("Sanya Kapoor", "sanya.kapoor@example.com", "+919833344556", "Elanza", "Retail lease enquiry"),
-    ("Rohan Desai", "rohan.desai@example.com", "+919855566778", "Corporate Office", "Meeting with leadership"),
+    ("Neha Verma", "neha.verma@example.com", "+919820012345", "Moon & Baker", "Sliding window quote for 3BHK"),
+    ("Vikram Rao", "vikram.rao@example.com", "+919844455667", "Moon & Baker", "Showroom visit for bi-fold doors"),
+    ("Karan Mehta", "karan.mehta@example.com", "+919811122334", "Tentuff", "Security door enquiry"),
+    ("Sanya Kapoor", "sanya.kapoor@example.com", "+919833344556", "Tentuff", "Window grille and mesh quote"),
 ]
 
 FIRST = [
@@ -79,21 +77,13 @@ LAST = ["Iyer", "Nair", "Gupta", "Joshi", "Desai", "Bhatt", "Kulkarni", "Reddy",
 
 # Visit reasons keyed by sub-brand; fall back to the generic list.
 REASONS = {
-    "Ventara": [
-        "Apartment viewing", "Site visit for 2BHK", "Handover walkthrough",
-        "Interior consultation", "Meeting sales manager",
+    "Moon & Baker": [
+        "Sliding window quote", "Showroom visit", "Casement window enquiry",
+        "Bi-fold door consultation", "Powder-coat finish selection",
     ],
-    "Illumina": [
-        "Office space tour", "Lease discussion", "Fit-out review",
-        "Client meeting", "Workspace trial day",
-    ],
-    "Elanza": [
-        "Retail lease enquiry", "Brand partnership meeting", "Store walkthrough",
-        "Vendor onboarding", "Pop-up space enquiry",
-    ],
-    "Corporate Office": [
-        "Meeting with leadership", "Vendor pitch", "Interview",
-        "Board presentation", "Guest visitor pass",
+    "Tentuff": [
+        "Security door enquiry", "Window grille quote", "Site survey booking",
+        "Warranty question", "Dealer meeting",
     ],
 }
 GENERIC_REASONS = ["General enquiry", "Scheduled appointment", "Walk-in visit", "Follow-up meeting"]

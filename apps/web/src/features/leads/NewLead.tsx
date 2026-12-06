@@ -4,7 +4,7 @@ import { ArrowRight, CheckCircle2, Copy, Layers, Mail, Phone, User } from "lucid
 import { useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
-import { Button, Card, Combobox, Input, PhotoUpload, Skeleton, Textarea, useToast } from "../../components/ui";
+import { Button, Card, Combobox, Input, PhotoUpload, Skeleton, Textarea, useToast, Alert } from "../../components/ui";
 import { api, ApiError, get } from "../../lib/api";
 import { initials } from "../../lib/utils";
 import type { AssigneePreview, Lead, SubBrand } from "../../types/api";
@@ -70,7 +70,7 @@ export default function NewLead() {
           <Row k="Reason for visit" v={created.reason} />
           <Row k="Reference" v={
             <button onClick={() => { navigator.clipboard?.writeText(created.id); toast.success("Reference copied"); }}
-              className="inline-flex items-center gap-1.5 font-mono text-xs hover:text-primary" title="Copy full reference">
+              className="inline-flex items-center gap-2 tabular-nums text-xs hover:text-primary" title="Copy full reference">
               {created.id.slice(0, 8).toUpperCase()}<Copy className="size-3" aria-hidden />
             </button>} />
         </dl>
@@ -113,7 +113,7 @@ export default function NewLead() {
                 error={errors.sub_brand_id?.message ?? (subBrands.isError ? "Could not load sub-brands" : undefined)} />
             )} />
             {subBrandId && (
-              <div className="flex items-center gap-3 rounded-lg border-l-4 border-primary bg-accent/60 py-3 pl-4 pr-3" aria-live="polite">
+              <div className="flex items-center gap-3 rounded-xl border border-blush bg-tint px-4 py-3" aria-live="polite">
                 {preview.isLoading ? <Skeleton className="h-10 w-full" /> : preview.data ? (
                   <>
                     <Avatar name={preview.data.assigned_manager.full_name} large />
@@ -131,7 +131,7 @@ export default function NewLead() {
           <Textarea label="Reason for visit" placeholder="e.g. Discuss a project, collect a delivery, interview…" maxLength={500}
             error={errors.reason?.message} {...register("reason")} />
 
-          {formError && <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{formError}</p>}
+          {formError && <Alert tone="error">{formError}</Alert>}
           <div>
             <Button type="submit" size="lg" loading={submit.isPending} disabled={uploading} className="h-14 w-full text-base">Check in<ArrowRight className="size-5" /></Button>
             <p className="mt-3 text-center text-xs text-muted-foreground">All fields are required.</p>
@@ -143,8 +143,8 @@ export default function NewLead() {
 }
 
 const Avatar = ({ name, large }: { name: string; large?: boolean }) =>
-  <span className={`grid shrink-0 place-items-center rounded-full bg-primary font-semibold text-primary-foreground ${large ? "size-12 text-base" : "size-6 text-[10px]"}`}>{initials(name)}</span>;
+  <span className={`grid shrink-0 place-items-center rounded-full bg-tint font-display font-bold text-deep ${large ? "size-12 text-base" : "size-6 text-[10px]"}`}>{initials(name)}</span>;
 
 const Row = ({ k, v }: { k: string; v: React.ReactNode }) => (
-  <div className="flex items-center justify-between gap-4 py-3.5"><dt className="text-muted-foreground">{k}</dt><dd className="font-medium">{v}</dd></div>
+  <div className="flex items-center justify-between gap-4 py-4"><dt className="text-muted-foreground">{k}</dt><dd className="font-medium">{v}</dd></div>
 );

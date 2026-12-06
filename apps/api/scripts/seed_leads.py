@@ -24,10 +24,8 @@ from zoneinfo import ZoneInfo
 
 # (sub-brand name, demo lead count) -- same volumes as the original cli.py seed shape.
 SUB_BRAND_COUNTS = [
-    ("Ventara", 28),
-    ("Illumina", 18),
-    ("Elanza", 12),
-    ("Corporate Office", 10),
+    ("Moon & Baker", 28),
+    ("Tentuff", 22),
 ]
 
 

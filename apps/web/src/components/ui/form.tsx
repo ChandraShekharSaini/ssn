@@ -1,21 +1,19 @@
 import type { LucideIcon } from "lucide-react";
-import { Eye, EyeOff } from "lucide-react";
+import { CircleAlert, Eye, EyeOff } from "lucide-react";
 import { forwardRef, useId, useState, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from "react";
 import { cn } from "../../lib/utils";
+import { bare, icon as iconStyle, surface } from "./fieldStyles";
 import { Label } from "./label";
 
-// No width here on purpose: cn() below is a plain string-joiner, not tailwind-merge, so whichever
-// width utility the cascade (not the markup order) resolves last wins. Callers add their own width.
-const control = "w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground shadow-xs placeholder:text-muted-foreground/70 transition disabled:cursor-not-allowed disabled:opacity-60 aria-[invalid=true]:border-destructive";
 
 export function Field({ label, error, hint, children, htmlFor }:
   { label: string; error?: string; hint?: string; children: ReactNode; htmlFor: string }) {
   return (
-    <div className="space-y-1.5">
+    <div className="flex flex-col gap-2">
       <Label htmlFor={htmlFor}>{label}</Label>
       {children}
       {hint && !error && <p className="text-xs text-muted-foreground">{hint}</p>}
-      {error && <p id={`${htmlFor}-err`} role="alert" className="text-xs font-medium text-destructive">{error}</p>}
+      {error && <p id={`${htmlFor}-err`} role="alert" className="flex items-center gap-2 text-sm font-medium text-danger"><CircleAlert className="size-4 shrink-0" aria-hidden />{error}</p>}
     </div>
   );
 }
@@ -35,16 +33,16 @@ export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputE
     const inputType = canReveal && type === "password" ? (visible ? "text" : "password") : type;
     return (
       <Field label={label} error={error} hint={hint} htmlFor={fid}>
-        <div className="relative">
-          {Icon && <Icon className="pointer-events-none absolute left-3.5 top-1/2 size-4.5 -translate-y-1/2 text-muted-foreground" aria-hidden />}
+        <div className={cn(surface, large && "min-h-12", className)}>
+          {Icon && <Icon className={iconStyle} aria-hidden />}
           <input ref={ref} id={fid} type={inputType} aria-invalid={!!error} aria-describedby={error ? `${fid}-err` : undefined} {...p}
-            className={cn(control, large ? "h-12 text-base" : "h-10", Icon && "pl-10", canReveal && type === "password" && "pr-10", className)} />
+            className={cn(bare, large && "min-h-11")} />
           {canReveal && type === "password" && (
             <button
               type="button"
               tabIndex={-1}
               onClick={() => setVisible((v) => !v)}
-              className="absolute right-1.5 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-md text-muted-foreground transition hover:bg-muted hover:text-foreground"
+              className="grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-line/60 hover:text-ink"
               aria-label={visible ? "Hide password" : "Show password"}
               aria-pressed={visible}
             >
@@ -61,7 +59,9 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<H
     const uid = useId(); const fid = id ?? uid;
     return (
       <Field label={label} error={error} hint={hint} htmlFor={fid}>
-        <textarea ref={ref} id={fid} aria-invalid={!!error} rows={3} {...p} className={cn(control, "py-2", className)} />
+        <div className={cn(surface, "items-start py-2", className)}>
+          <textarea ref={ref} id={fid} aria-invalid={!!error} rows={3} {...p} className={cn(bare, "min-h-16 resize-y")} />
+        </div>
       </Field>
     );
   });

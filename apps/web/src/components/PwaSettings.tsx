@@ -108,7 +108,7 @@ export function PwaSettings() {
       }
       setNotificationsPreferred(true);
       const ok = await showAppNotification("Test notification", {
-        body: "Amberstone Check-ins can reach you on this device.",
+        body: "SSA India Check-ins can reach you on this device.",
         tag: "pwa-test",
         url: "/profile",
       });
@@ -142,7 +142,7 @@ export function PwaSettings() {
               </p>
             </div>
             {standalone ? (
-              <span className="inline-flex items-center gap-1.5 self-start rounded-lg bg-accent px-3 py-2 text-sm font-medium text-accent-foreground sm:self-auto">
+              <span className="inline-flex items-center gap-2 self-start rounded-xl bg-accent px-3 py-2 text-sm font-medium text-accent-foreground sm:self-auto">
                 <CheckCircle2 className="size-4 text-primary" aria-hidden /> Installed
               </span>
             ) : (
@@ -193,11 +193,11 @@ export function PwaSettings() {
       >
         <ol className="space-y-3 text-sm">
           <li className="flex gap-3">
-            <span className="grid size-6 shrink-0 place-items-center rounded-md bg-accent font-mono text-xs font-medium">1</span>
-            <span>Tap <Share className="mx-0.5 inline size-3.5 align-text-bottom text-primary" aria-hidden /> Share in Safari.</span>
+            <span className="grid size-6 shrink-0 place-items-center rounded-ctl bg-accent tabular-nums text-xs font-medium">1</span>
+            <span>Tap <Share className="mx-1 inline size-3.5 align-text-bottom text-primary" aria-hidden /> Share in Safari.</span>
           </li>
           <li className="flex gap-3">
-            <span className="grid size-6 shrink-0 place-items-center rounded-md bg-accent font-mono text-xs font-medium">2</span>
+            <span className="grid size-6 shrink-0 place-items-center rounded-ctl bg-accent tabular-nums text-xs font-medium">2</span>
             <span>Choose <strong>Add to Home Screen</strong>, then <strong>Add</strong>.</span>
           </li>
         </ol>

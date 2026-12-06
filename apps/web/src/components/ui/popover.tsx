@@ -11,7 +11,7 @@ export function PopoverContent({ className, align = "start", sideOffset = 4, ...
   return (
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Content align={align} sideOffset={sideOffset} {...p}
-        className={cn("z-50 w-72 rounded-lg border bg-popover p-0 text-popover-foreground shadow-md outline-none", className)} />
+        className={cn("z-50 w-72 rounded-2xl border border-line bg-card p-0 text-ink outline-none", className)} />
     </PopoverPrimitive.Portal>
   );
 }

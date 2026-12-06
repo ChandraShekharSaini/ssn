@@ -10,7 +10,7 @@ export type ComboboxOption = {
   label: string;
   /** Options sharing a group render under one heading and are searchable by it. */
   group?: string;
-  /** Text shown in the closed trigger instead of `label` (e.g. "Ventara · Amberstone"). */
+  /** Text shown in the closed trigger instead of `label` (e.g. "Moon & Baker · SSA India"). */
   display?: string;
   disabled?: boolean;
 };
@@ -41,7 +41,7 @@ type Props = {
 };
 
 const ALL = "__all__";
-const HEIGHT = { sm: "h-9", default: "h-10", lg: "h-12 text-base" } as const;
+const HEIGHT = { sm: "min-h-9", default: "min-h-11", lg: "min-h-12 text-base" } as const;
 
 /** The one select used across the app: a searchable, optionally grouped combobox (Popover + Command) for form fields (`label`) and toolbar filters (`ariaLabel`). */
 export function Combobox({ value, onChange, options, placeholder = "Select…", searchPlaceholder = "Search…", emptyText = "No results found", label, ariaLabel, allLabel, error, hint,
@@ -62,7 +62,7 @@ export function Combobox({ value, onChange, options, placeholder = "Select…", 
   const item = (o: ComboboxOption) => (
     <CommandItem key={o.value} value={o.value} keywords={[o.label, o.group ?? ""]} disabled={o.disabled} onSelect={() => pick(o.value)}>
       <span className="flex-1 truncate">{o.label}</span>
-      <Check className={cn("size-4 text-primary", o.value === value ? "opacity-100" : "opacity-0")} aria-hidden />
+      <Check className={cn("size-4 text-brand", o.value === value ? "opacity-100" : "opacity-0")} aria-hidden />
     </CommandItem>
   );
 
@@ -71,9 +71,9 @@ export function Combobox({ value, onChange, options, placeholder = "Select…", 
       <PopoverTrigger asChild>
         <button type="button" role="combobox" id={uid} aria-expanded={open} aria-required={required} aria-label={label ? undefined : ariaLabel}
           aria-invalid={!!error} aria-describedby={error ? `${uid}-err` : undefined} disabled={disabled} autoFocus={autoFocus}
-          className={cn("flex w-full items-center gap-2 rounded-lg border border-input bg-card px-3 text-left text-sm text-foreground shadow-xs transition",
-            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60 aria-[invalid=true]:border-destructive",
-            HEIGHT[sz], Icon && "pl-3.5", !label && "w-auto min-w-40", className)}>
+          className={cn("group flex w-full items-center gap-3 rounded-xl border border-line bg-ground px-4 text-left text-sm text-ink shadow-xs transition-all duration-150 hover:border-field aria-expanded:border-brand aria-expanded:bg-card",
+            "focus-visible:border-brand focus-visible:bg-card focus-visible:ring-4 focus-visible:ring-brand/12 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60 aria-[invalid=true]:border-danger",
+            HEIGHT[sz], !label && "w-auto min-w-40", className)}>
           {Icon && <Icon className="size-4.5 shrink-0 text-muted-foreground" aria-hidden />}
           <span className={cn("flex-1 truncate", !selected && !(allLabel && !value) && "text-muted-foreground")}>
             {selected ? (selected.display ?? selected.label) : allLabel && !value ? allLabel : placeholder}
@@ -89,7 +89,7 @@ export function Combobox({ value, onChange, options, placeholder = "Select…", 
             {!loading && allLabel && (
               <CommandItem value={ALL} keywords={[allLabel]} onSelect={() => pick("")}>
                 <span className="flex-1 truncate">{allLabel}</span>
-                <Check className={cn("size-4 text-primary", value === "" ? "opacity-100" : "opacity-0")} aria-hidden />
+                <Check className={cn("size-4 text-brand", value === "" ? "opacity-100" : "opacity-0")} aria-hidden />
               </CommandItem>
             )}
             {!loading && groups.map(([g, items]) => g

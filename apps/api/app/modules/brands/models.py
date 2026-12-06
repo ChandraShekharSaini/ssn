@@ -24,5 +24,5 @@ class Brand(Base):
         secondary=brand_admins, back_populates="admin_brands", lazy="selectin", order_by=User.full_name)
 
 
-# Policy: brand names are unique case-insensitively ("Amberstone" == "amberstone").
+# Policy: brand names are unique case-insensitively ("SSA India" == "ssa india").
 Index("uq_brands_name_lower", func.lower(Brand.name), unique=True)

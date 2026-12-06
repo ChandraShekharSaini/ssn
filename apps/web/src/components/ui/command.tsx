@@ -5,12 +5,12 @@ import { cn } from "../../lib/utils";
 
 /** shadcn/ui Command (cmdk): the searchable list behind the Combobox. */
 export function Command({ className, ...p }: ComponentProps<typeof CommandPrimitive>) {
-  return <CommandPrimitive {...p} className={cn("flex w-full flex-col overflow-hidden rounded-lg bg-popover text-popover-foreground", className)} />;
+  return <CommandPrimitive {...p} className={cn("flex w-full flex-col overflow-hidden rounded-2xl bg-card text-ink", className)} />;
 }
 
 export function CommandInput({ className, ...p }: ComponentProps<typeof CommandPrimitive.Input>) {
   return (
-    <div className="flex items-center gap-2 border-b px-3">
+    <div className="flex items-center gap-2 border-b border-line px-3">
       <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden />
       <CommandPrimitive.Input {...p}
         className={cn("h-10 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground disabled:opacity-50", className)} />
@@ -37,7 +37,7 @@ export function CommandGroup({ className, ...p }: ComponentProps<typeof CommandP
 export function CommandItem({ className, ...p }: ComponentProps<typeof CommandPrimitive.Item>) {
   return (
     <CommandPrimitive.Item {...p}
-      className={cn("relative flex cursor-default select-none items-center gap-2 rounded-md px-2 py-2 text-sm outline-none",
-        "data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50", className)} />
+      className={cn("relative flex cursor-default select-none items-center gap-2 rounded-ctl px-2 py-2 text-sm outline-none",
+        "data-[selected=true]:bg-tint data-[selected=true]:text-deep data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50", className)} />
   );
 }

@@ -5,23 +5,25 @@ import { cn } from "../../lib/utils";
 type Variant = "primary" | "secondary" | "outline" | "ghost" | "destructive";
 type Size = "sm" | "md" | "lg" | "icon";
 
+// primary: charcoal pill + brand arrow chip. secondary/outline: blush border. ghost and icon buttons are plain.
 const variants: Record<Variant, string> = {
-  primary: "bg-primary text-primary-foreground shadow-xs hover:brightness-95",
-  secondary: "bg-secondary text-secondary-foreground hover:brightness-95",
-  outline: "border border-input bg-card text-foreground shadow-xs hover:bg-accent",
-  ghost: "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
-  destructive: "bg-destructive text-destructive-foreground shadow-xs hover:brightness-95",
+  primary: "btn-primary",
+  secondary: "btn-secondary",
+  outline: "btn-secondary",
+  ghost: "btn-ghost btn-plain",
+  destructive: "btn-danger btn-plain",
 };
 const sizes: Record<Size, string> = {
-  sm: "h-8 gap-1.5 px-3 text-sm", md: "h-10 gap-2 px-4 text-sm", lg: "h-12 gap-2 px-6 text-base", icon: "size-9",
+  sm: "btn-sm", md: "", lg: "min-h-12", icon: "btn-plain size-11 min-h-0 p-0",
 };
 
 export function Button({ variant = "primary", size = "md", loading, className, children, disabled, ...p }:
   ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: Size; loading?: boolean }) {
+  // The arrow chip is dropped while loading (the spinner is the icon) and for the plain variants.
+  const plain = loading || size === "icon";
   return (
     <button {...p} disabled={disabled || loading}
-      className={cn("inline-flex shrink-0 items-center justify-center rounded-lg font-medium transition disabled:pointer-events-none disabled:opacity-50",
-        variants[variant], sizes[size], className)}>
+      className={cn("btn", variants[variant], sizes[size], plain && "btn-plain", className)}>
       {loading && <Loader2 className="size-4 animate-spin" aria-hidden />}
       {children}
     </button>

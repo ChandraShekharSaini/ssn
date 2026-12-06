@@ -1,17 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Pencil, Plus } from "lucide-react";
+import { ChevronRight, Plus } from "lucide-react";
 import { useState } from "react";
-import { Link } from "react-router-dom";
-import { Button, Card, Dialog, EmptyState, PageHeader, StatusBadge, Switch, Table, TableSkeleton, Td, Textarea, Th, Input, useToast } from "../../components/ui";
+import { useNavigate } from "react-router-dom";
+import { Badge, Button, Card, EmptyState, PageHeader, StatusBadge, Switch, Table, TableSkeleton, Td, Th, useToast } from "../../components/ui";
 import { api, ApiError, get } from "../../lib/api";
+import { cn, initials } from "../../lib/utils";
 import type { AdminSubBrand, Brand } from "../../types/api";
 import { useAuth } from "../auth/AuthContext";
+import { BrandDialog } from "./BrandDialog";
 
 export default function Brands() {
-  const qc = useQueryClient(); const toast = useToast();
+  const qc = useQueryClient(); const toast = useToast(); const nav = useNavigate();
   // Admins edit the brands they run; creating a brand or switching it on/off is a super admin job.
   const isSuper = useAuth().user?.role === "super_admin";
-  const [editing, setEditing] = useState<Brand | "new" | null>(null);
+  const [creating, setCreating] = useState(false);
   const brands = useQuery({ queryKey: ["brands"], queryFn: () => get<Brand[]>("/brands") });
   const subs = useQuery({ queryKey: ["sub-brands", "admin"], queryFn: () => get<AdminSubBrand[]>("/sub-brands") });
   const toggle = useMutation({
@@ -20,58 +22,49 @@ export default function Brands() {
     onError: (e: ApiError) => toast.error(e.message),
   });
   const subsOf = (id: string) => subs.data?.filter((s) => s.brand.id === id) ?? [];
+  const open = (b: Brand) => nav(`/brands/${b.id}`);
 
   return (
     <>
-      <PageHeader title="Brands" description={isSuper ? "Main brands and the admins who run them. Deactivating one stops new check-ins for all its sub-brands." : "The brands you manage."}
-        action={isSuper ? <Button onClick={() => setEditing("new")}><Plus className="size-4" />New brand</Button> : undefined} />
-      <Card>
-        <Table>
-          <thead><tr><Th>Brand</Th><Th>Admins</Th><Th>Sub-brands</Th><Th>Check-ins</Th><Th>Status</Th><Th><span className="sr-only">Actions</span></Th></tr></thead>
+      <PageHeader title="Brands" description={isSuper ? "Main brands and the admins who run them. Open a brand for its sub-brands and admins." : "The brands you manage. Open one for details."}
+        action={isSuper ? <Button onClick={() => setCreating(true)}><Plus className="size-4" />New brand</Button> : undefined} />
+      <Card className="overflow-hidden">
+        <Table label="Brands" min="52rem">
+          <thead><tr><Th>Brand</Th><Th>Admins</Th><Th>Sub-brands</Th><Th>Check-ins</Th><Th>Status</Th><Th><span className="sr-only">Open</span></Th></tr></thead>
           {brands.isLoading ? <TableSkeleton cols={6} rows={3} /> : (
-            <tbody className="divide-y">
+            <tbody>
               {brands.data?.map((b) => {
                 const s = subsOf(b.id);
                 return (
-                  <tr key={b.id} className="hover:bg-accent/40">
-                    <Td><p className="font-medium">{b.name}</p>{b.description && <p className="text-xs text-muted-foreground">{b.description}</p>}</Td>
-                    <Td>{b.admins.length ? <div className="flex flex-wrap gap-1.5">{b.admins.map((a) => <span key={a.id} className={`rounded-full bg-accent px-2.5 py-0.5 text-xs font-medium text-accent-foreground ${a.is_active ? "" : "line-through opacity-60"}`}>{a.full_name}</span>)}</div> : <span className="text-muted-foreground">None</span>}</Td>
-                    <Td>{s.length ? <div className="flex flex-wrap gap-1.5">{s.map((x) => <Link key={x.id} to="/sub-brands" className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium text-secondary-foreground hover:brightness-95">{x.name}</Link>)}</div> : <span className="text-muted-foreground">None</span>}</Td>
-                    <Td className="tabular-nums">{s.reduce((a, x) => a + x.lead_count, 0)}</Td>
-                    <Td><div className="flex items-center gap-3">{isSuper && <Switch checked={b.is_active} label={`${b.is_active ? "Deactivate" : "Activate"} ${b.name}`} onChange={() => toggle.mutate(b)} disabled={toggle.isPending} />}<StatusBadge active={b.is_active} /></div></Td>
-                    <Td className="text-right"><Button variant="ghost" size="sm" onClick={() => setEditing(b)}><Pencil className="size-4" />Edit</Button></Td>
+                  <tr key={b.id} tabIndex={0} aria-label={`Open ${b.name}`}
+                    className="group cursor-pointer border-b-2 border-dotted border-muted-foreground/30 transition-colors last:border-b-0 hover:bg-tint/50 focus-visible:bg-tint/50 focus-visible:-outline-offset-2"
+                    onClick={() => open(b)} onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) open(b); }}>
+                    <Td><div className="flex items-center gap-3">
+                      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-tint font-display text-sm font-extrabold text-deep" aria-hidden>{initials(b.name)}</span>
+                      <div className="min-w-0"><p className="font-semibold text-ink">{b.name}</p>
+                        {b.description && <p className="max-w-64 truncate text-xs text-muted-foreground">{b.description}</p>}</div></div></Td>
+                    <Td>{b.admins.length ? (
+                      <div className="flex items-center gap-3">
+                        <span className="flex -space-x-2" aria-hidden>{b.admins.slice(0, 3).map((a) => (
+                          <span key={a.id} className={cn("grid size-8 place-items-center rounded-full bg-tint font-display text-xs font-bold text-deep ring-2 ring-card", !a.is_active && "opacity-50")}>{initials(a.full_name)}</span>))}</span>
+                        <span className="text-sm">{b.admins.length === 1 ? b.admins[0]!.full_name : `${b.admins.length} admins`}</span>
+                      </div>) : <span className="text-muted-foreground">None</span>}</Td>
+                    <Td>{s.length ? <div className="flex items-center gap-2">{s.slice(0, 2).map((x) => <Badge key={x.id}>{x.name}</Badge>)}{s.length > 2 && <span className="text-xs text-muted-foreground">+{s.length - 2}</span>}</div> : <span className="text-muted-foreground">None</span>}</Td>
+                    <Td className="tabular-nums font-medium">{s.reduce((a, x) => a + x.lead_count, 0).toLocaleString()}</Td>
+                    <Td><div className="flex items-center gap-3" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                      {isSuper && <Switch checked={b.is_active} label={`${b.is_active ? "Deactivate" : "Activate"} ${b.name}`} onChange={() => toggle.mutate(b)} disabled={toggle.isPending} />}
+                      <StatusBadge active={b.is_active} /></div></Td>
+                    <Td className="w-10 text-right"><ChevronRight className="ml-auto size-5 text-muted-foreground transition-transform group-hover:translate-x-1 group-hover:text-brand" aria-hidden /></Td>
                   </tr>
                 );
               })}
             </tbody>
           )}
         </Table>
-        {brands.data?.length === 0 && <EmptyState title="No brands yet" action={isSuper ? <Button onClick={() => setEditing("new")}>Create a brand</Button> : undefined} text={isSuper ? undefined : "Ask a super admin to assign you to a brand."} />}
+        {brands.isError && <EmptyState title="Couldn't load brands" text={(brands.error as Error).message} action={<Button onClick={() => brands.refetch()}>Retry</Button>} />}
+        {brands.data?.length === 0 && <EmptyState title="No brands yet" action={isSuper ? <Button onClick={() => setCreating(true)}>Create a brand</Button> : undefined} text={isSuper ? undefined : "Ask a super admin to assign you to a brand."} />}
       </Card>
-      <BrandDialog target={editing} onClose={() => setEditing(null)} />
+      <BrandDialog target={creating ? "new" : null} onClose={() => setCreating(false)} />
     </>
-  );
-}
-
-function BrandDialog({ target, onClose }: { target: Brand | "new" | null; onClose(): void }) {
-  const qc = useQueryClient(); const toast = useToast();
-  const brand = target && target !== "new" ? target : null;
-  const [name, setName] = useState(""); const [desc, setDesc] = useState(""); const [err, setErr] = useState("");
-  const [seed, setSeed] = useState<typeof target>(null);
-  if (seed !== target) { setSeed(target); setName(brand?.name ?? ""); setDesc(brand?.description ?? ""); setErr(""); }
-
-  const save = useMutation({
-    mutationFn: () => brand ? api.patch(`/brands/${brand.id}`, { name, description: desc || null }) : api.post("/brands", { name, description: desc || null }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["brands"] }); toast.success(brand ? "Brand updated" : "Brand created"); onClose(); },
-    onError: (e: ApiError) => setErr(e.fields.name ?? e.message),
-  });
-  return (
-    <Dialog open={!!target} onClose={onClose} title={brand ? "Edit brand" : "New brand"}>
-      <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
-        <Input label="Name" value={name} onChange={(e) => setName(e.target.value)} required autoFocus error={err} hint="Names are unique, ignoring capitalisation." />
-        <Textarea label="Description" value={desc} onChange={(e) => setDesc(e.target.value)} />
-        <div className="flex justify-end gap-2 pt-2"><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" loading={save.isPending}>Save</Button></div>
-      </form>
-    </Dialog>
   );
 }

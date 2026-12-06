@@ -22,18 +22,19 @@ from app.modules.users import service as users
 from app.modules.users.models import Role, User
 from app.modules.users.schemas import UserCreate
 
-PASSWORD = os.environ.get("REBUILD_PASSWORD") or "Demo@12345"
+PASSWORD = os.environ.get("REBUILD_PASSWORD") or "Demo@1234"
+SUPER_ADMIN_PASSWORD = os.environ.get("SUPER_ADMIN_PASSWORD") or "Admin@1234"
 
 SUPER_ADMIN = ("Mayank", "mayank@screetract.com")
-BRAND = ("Amberstone", "Amberstone hospitality group")
-BRAND_ADMIN = ("Amberstone Admin", "info@amberstoneproperties.com")
+BRAND = ("SSA India", "SSA India: premium aluminium windows, doors and security solutions")
+BRAND_ADMIN = ("SSA India Admin", "admin@ssaind.com")
 
-# (sub-brand name, description, admin email)
+# (sub-brand name, description, manager email, receptionist email)
 SUB_BRANDS = [
-    ("Ventara", "Flagship residential check-ins", "ventara.admin@amberstoneproperties.com"),
-    ("Illumina", "Boutique commercial suites", "illumina.admin@amberstoneproperties.com"),
-    ("Elanza", "Premium retail podium", "elanza.admin@amberstoneproperties.com"),
-    ("Corporate Office", "HQ visitor and guest check-ins", "corporateoffice.admin@amberstoneproperties.com"),
+    ("Moon & Baker", "Engineered Elegance: premium aluminium windows and doors",
+     "manager@moonandbaker.com", "user@moonandbaker.com"),
+    ("Tentuff", "Stay Protected: Australian-designed security doors and windows",
+     "manager@tentuff.com", "user@tentuff.com"),
 ]
 
 TABLES = [
@@ -54,7 +55,7 @@ def main() -> None:
 
         name, email = SUPER_ADMIN
         super_admin = User(full_name=name, email=email, role=Role.super_admin,
-                            password_hash=hash_password(PASSWORD))
+                            password_hash=hash_password(SUPER_ADMIN_PASSWORD))
         db.add(super_admin)
         db.commit()
         print(f"  super_admin   {email}")
@@ -67,24 +68,21 @@ def main() -> None:
             full_name=ba_name, email=ba_email, password=PASSWORD, role=Role.admin, brand_ids=[brand.id]))
         print(f"  admin         {ba_email}")
 
-        for sb_name, sb_desc, sb_admin_email in SUB_BRANDS:
-            slug = sb_name.lower().replace(" ", "")
+        for sb_name, sb_desc, mgr_email, rc_email in SUB_BRANDS:
             manager = users.create(db, brand_admin, UserCreate(
-                full_name=f"{sb_name} Admin", email=sb_admin_email,
+                full_name=f"{sb_name} Manager", email=mgr_email,
                 password=PASSWORD, role=Role.manager, brand_id=brand.id))
-            print(f"  manager       {sb_admin_email}")
+            print(f"  manager       {mgr_email}")
 
             sb = sub_brands.create(db, brand_admin, SubBrandCreate(
                 brand_id=brand.id, name=sb_name, description=sb_desc, assigned_user_id=manager.id))
 
-            for i in (1, 2):
-                rc_email = f"{slug}.reception{i}@amberstoneproperties.com"
-                users.create(db, manager, UserCreate(
-                    full_name=f"{sb_name} Receptionist {i}", email=rc_email,
-                    password=PASSWORD, role=Role.receptionist, sub_brand_id=sb.id))
-                print(f"  receptionist  {rc_email}")
+            users.create(db, manager, UserCreate(
+                full_name=f"{sb_name} Receptionist", email=rc_email,
+                password=PASSWORD, role=Role.receptionist, sub_brand_id=sb.id))
+            print(f"  receptionist  {rc_email}")
 
-        print(f"\nDone. All accounts share the password: {PASSWORD}")
+        print(f"\nDone. Super admin password: {SUPER_ADMIN_PASSWORD}; all other accounts: {PASSWORD}")
 
 
 if __name__ == "__main__":

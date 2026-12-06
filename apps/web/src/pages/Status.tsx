@@ -3,10 +3,10 @@ import { Link } from "react-router-dom";
 const Msg = ({ code, title, text }: { code: string; title: string; text: string }) => (
   <div className="grid min-h-[60vh] place-items-center px-4 text-center">
     <div>
-      <p className="text-6xl font-semibold text-primary">{code}</p>
-      <h1 className="mt-3 text-2xl font-semibold tracking-tight">{title}</h1>
+      <p className="font-display text-8xl font-extrabold text-brand">{code}</p>
+      <h1 className="mt-3">{title}</h1>
       <p className="mt-2 text-muted-foreground">{text}</p>
-      <Link to="/" className="mt-6 inline-flex h-10 items-center rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground">Go home</Link>
+      <Link to="/" className="btn btn-primary mt-6">Go home</Link>
     </div>
   </div>
 );

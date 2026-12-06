@@ -7,17 +7,17 @@ import { Logo } from "./Logo";
 export function PublicShell() {
   const { user } = useAuth();
   return (
-    <div className="min-h-screen bg-[radial-gradient(60rem_30rem_at_50%_-10%,var(--accent),transparent)]">
-      <header className="mx-auto flex h-16 max-w-5xl items-center justify-between px-4">
+    <div className="min-h-dvh bg-ground">
+      <header className="mx-auto flex h-16 max-w-5xl items-center justify-between px-(--page-pad)">
         <Logo />
         <div className="flex items-center gap-1">
           <ThemeToggle />
-          <Link to={user ? "/dashboard" : "/login"} className="rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-accent">
+          <Link to={user ? "/dashboard" : "/login"} className="inline-flex min-h-11 items-center rounded-full px-3 text-sm text-muted-foreground transition-colors hover:bg-card hover:text-ink">
             {user ? "Dashboard" : "Staff sign in"}
           </Link>
         </div>
       </header>
-      <main className="mx-auto max-w-5xl px-4 pb-16 pt-6"><Outlet /></main>
+      <main id="content" className="mx-auto max-w-5xl px-(--page-pad) pb-16 pt-6"><Outlet /></main>
     </div>
   );
 }

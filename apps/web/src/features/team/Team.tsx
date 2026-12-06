@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Pencil, Plus } from "lucide-react";
+import { Pencil, Plus } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Badge, Button, Card, Checkbox, Dialog, EmptyState, Field, Input, PageHeader, Combobox, StatusBadge, Switch, Table, TableSkeleton, Td, Th, useToast } from "../../components/ui";
+import { Badge, Button, Card, Checkbox, Dialog, EmptyState, Field, Input, PageHeader, Combobox, StatusBadge, Switch, Table, TableSkeleton, Td, Th, useToast, Alert } from "../../components/ui";
 import { api, ApiError, get } from "../../lib/api";
 import { ROLE_LABEL, ROLES, atLeast, creatableRoles } from "../../lib/roles";
 import { initials } from "../../lib/utils";
@@ -44,14 +44,14 @@ export default function Team() {
     if (u.role === "super_admin") return <span className="text-muted-foreground">Whole platform</span>;
     if (u.role === "admin") {
       const names = u.brand_ids.map(brandName).filter(Boolean) as string[];
-      return names.length ? <div className="flex flex-wrap gap-1.5">{names.map((n) => <Badge key={n} tone="info">{n}</Badge>)}</div> : <span className="text-muted-foreground">No brands</span>;
+      return names.length ? <div className="flex flex-wrap gap-2">{names.map((n) => <Badge key={n} tone="info">{n}</Badge>)}</div> : <span className="text-muted-foreground">No brands</span>;
     }
     if (u.role === "manager") {
       const a = managed(u.id);
       return (
         <div className="space-y-1">
           {brandName(u.brand_id) && <p className="text-xs text-muted-foreground">{brandName(u.brand_id)}</p>}
-          {a.length ? <div className="flex flex-wrap gap-1.5">{a.map((s) => <Badge key={s.id} tone="success">{s.name}</Badge>)}</div> : <span className="text-muted-foreground">No sub-brands yet</span>}
+          {a.length ? <div className="flex flex-wrap gap-2">{a.map((s) => <Badge key={s.id} tone="success">{s.name}</Badge>)}</div> : <span className="text-muted-foreground">No sub-brands yet</span>}
         </div>
       );
     }
@@ -70,14 +70,14 @@ export default function Team() {
               options={filterRoles.map((r) => ({ value: r, label: ROLE_LABEL[r] }))} />
           </div>
         )}
-        <Table>
+        <Table label="Team" min="48rem">
           <thead><tr><Th>User</Th><Th>Role</Th><Th>Brand / sub-brand</Th><Th>Status</Th><Th><span className="sr-only">Actions</span></Th></tr></thead>
           {users.isLoading ? <TableSkeleton cols={5} /> : (
             <tbody className="divide-y">
               {users.data?.map((u) => (
-                <tr key={u.id} className="hover:bg-accent/40">
+                <tr key={u.id} className="hover:bg-ground">
                   <Td><div className="flex items-center gap-3">
-                    <span className="grid size-9 place-items-center rounded-full bg-accent text-xs font-semibold text-accent-foreground">{initials(u.full_name)}</span>
+                    <span className="grid size-9 place-items-center rounded-full bg-tint font-display text-xs font-bold text-deep">{initials(u.full_name)}</span>
                     <div><p className="font-medium">{u.full_name}</p><p className="text-xs text-muted-foreground">{u.email}</p></div></div></Td>
                   <Td><Badge tone={u.role === "receptionist" || u.role === "manager" ? "neutral" : "info"}>{ROLE_LABEL[u.role]}</Badge></Td>
                   <Td>{placement(u)}</Td>
@@ -94,8 +94,7 @@ export default function Team() {
       {editing && me && <UserDialog me={me} target={editing} brands={brands.data ?? []} subBrands={subs.data ?? []} onClose={() => setEditing(null)} />}
       <Dialog open={!!blocked} onClose={() => setBlocked(null)} title="Reassign sub-brands first">
         <div className="space-y-4">
-          <div className="flex gap-3 rounded-lg bg-destructive/10 p-3 text-sm text-destructive"><AlertTriangle className="mt-0.5 size-4 shrink-0" />
-            <p><b>{blocked?.user.full_name}</b> is the assigned manager of active sub-brands. Deactivating them would stop those sub-brands accepting check-ins.</p></div>
+          <Alert tone="warning"><b>{blocked?.user.full_name}</b> is the assigned manager of active sub-brands. Deactivating them would stop those sub-brands accepting check-ins.</Alert>
           <ul className="list-inside list-disc text-sm">{blocked?.subs.map((s) => <li key={s}>{s}</li>)}</ul>
           {atLeast(me, "admin") && <div className="flex justify-end gap-2"><Button variant="outline" onClick={() => setBlocked(null)}>Cancel</Button><Link to="/sub-brands"><Button>Go to sub-brands</Button></Link></div>}
         </div>
@@ -150,13 +149,13 @@ function UserDialog({ me, target, brands, subBrands, onClose }: { me: User; targ
 
         {!editsSelf && needsBrands && (
           <Field htmlFor="user-brands" label="Brands this admin runs" error={errs.brand_ids} hint="They manage these brands, their sub-brands, managers and receptionists.">
-            <div id="user-brands" role="group" className="max-h-44 space-y-1 overflow-auto rounded-lg border p-2">
+            <div id="user-brands" role="group" className="max-h-44 space-y-1 overflow-auto rounded-xl border p-2">
               {activeBrands.map((b) => (
-                <label key={b.id} className="flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-sm hover:bg-accent/60">
+                <label key={b.id} className="flex cursor-pointer items-center gap-3 rounded-ctl px-2 py-2 text-sm hover:bg-ground">
                   <Checkbox checked={f.brand_ids.includes(b.id)} onCheckedChange={() => toggleBrand(b.id)} />{b.name}
                 </label>
               ))}
-              {activeBrands.length === 0 && <p className="px-2 py-1.5 text-sm text-muted-foreground">Create a brand first.</p>}
+              {activeBrands.length === 0 && <p className="px-2 py-2 text-sm text-muted-foreground">Create a brand first.</p>}
             </div>
           </Field>
         )}
@@ -173,7 +172,7 @@ function UserDialog({ me, target, brands, subBrands, onClose }: { me: User; targ
 
         <Input label={u ? "New password" : "Password"} type="password" autoComplete="new-password" value={f.password} onChange={set("password")} required={!u} minLength={10}
           hint={u ? "Leave blank to keep the current password." : "At least 10 characters."} error={errs.password} />
-        {errs.form && <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{errs.form}</p>}
+        {errs.form && <Alert tone="error">{errs.form}</Alert>}
         <div className="flex justify-end gap-2 pt-2"><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" loading={save.isPending} disabled={!placementOk && !editsSelf}>Save</Button></div>
       </form>
     </Dialog>

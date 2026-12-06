@@ -2,7 +2,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Check, KeyRound, LogOut, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import { PwaSettings } from "../components/PwaSettings";
-import { Badge, Button, Card, CardHeader, Input, PageHeader, StatusBadge, useToast } from "../components/ui";
+import { Badge, Button, Card, CardHeader, Input, PageHeader, StatusBadge, useToast, Alert } from "../components/ui";
 import { useAuth } from "../features/auth/AuthContext";
 import { api, ApiError, get } from "../lib/api";
 import { ROLE_LABEL } from "../lib/roles";
@@ -25,15 +25,15 @@ export default function Profile() {
       <div className="grid max-w-5xl gap-6 lg:grid-cols-[2fr_3fr]">
         <div className="space-y-6">
           <Card className="p-6 text-center">
-            <span className="mx-auto grid size-20 place-items-center rounded-full bg-primary text-2xl font-semibold text-primary-foreground">{initials(user.full_name)}</span>
+            <span className="mx-auto grid size-20 place-items-center rounded-full bg-tint font-display text-2xl font-extrabold text-deep">{initials(user.full_name)}</span>
             <h2 className="mt-4 text-lg font-semibold">{user.full_name}</h2>
             <p className="text-sm text-muted-foreground">{user.email}</p>
             <div className="mt-3 flex justify-center gap-2"><Badge tone="info">{ROLE_LABEL[user.role]}</Badge><StatusBadge active={user.is_active} /></div>
           </Card>
           <Card>
             <CardHeader title="What you can do" />
-            <ul className="space-y-2.5 p-5 text-sm">
-              {ACCESS[user.role].map((a) => <li key={a} className="flex gap-2.5"><Check className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />{a}</li>)}
+            <ul className="space-y-3 p-5 text-sm">
+              {ACCESS[user.role].map((a) => <li key={a} className="flex gap-3"><Check className="mt-1 size-4 shrink-0 text-primary" aria-hidden />{a}</li>)}
             </ul>
           </Card>
           {(user.role === "manager" || user.role === "receptionist") && <MySubBrands role={user.role} />}
@@ -103,9 +103,9 @@ function PasswordForm() {
           <Input label="New password" type="password" autoComplete="new-password" value={f.next} onChange={set("next")} error={err.next} hint="At least 10 characters." minLength={10} required />
           <Input label="Confirm new password" type="password" autoComplete="new-password" value={f.confirm} onChange={set("confirm")} error={err.confirm} required />
         </div>
-        {err.form && <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{err.form}</p>}
+        {err.form && <Alert tone="error">{err.form}</Alert>}
         <div className="flex items-center justify-between gap-3">
-          <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><ShieldCheck className="size-3.5" aria-hidden />Stored as a salted Argon2id hash.</p>
+          <p className="flex items-center gap-2 text-xs text-muted-foreground"><ShieldCheck className="size-3.5" aria-hidden />Stored as a salted Argon2id hash.</p>
           <Button type="submit" loading={change.isPending} disabled={!f.current || !f.next || !f.confirm}>Update password</Button>
         </div>
       </form>

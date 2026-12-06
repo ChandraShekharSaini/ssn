@@ -4,6 +4,7 @@ import { AppLayout } from "../components/layout/AppLayout";
 import AuditLogs from "../features/audit/AuditLogs";
 import { useAuth } from "../features/auth/AuthContext";
 import Brands from "../features/brands/Brands";
+import BrandDetail from "../features/brands/BrandDetail";
 import Dashboard from "../features/dashboard/Dashboard";
 import LeadHistory from "../features/leads/LeadHistory";
 import NewLead from "../features/leads/NewLead";
@@ -43,6 +44,7 @@ const routes: RouteObject[] = [
       { path: "/check-ins", element: <LeadHistory /> },
       { path: "/leads", element: <Navigate to="/check-ins" replace /> },
       { path: "/brands", element: from("admin", <Brands />) },
+      { path: "/brands/:id", element: from("admin", <BrandDetail />) },
       { path: "/sub-brands", element: from("manager", <SubBrands />) },
       { path: "/team", element: from("manager", <Team />) },
       { path: "/audit", element: from("admin", <AuditLogs />) },

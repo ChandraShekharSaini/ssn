@@ -12,14 +12,14 @@ vi.mock("../../lib/api", () => ({
   api: { post: (...a: unknown[]) => post(...a) },
   ApiError: class extends Error {},
   get: vi.fn(async (url: string) => {
-    if (url === "/public/sub-brands") return [{ id: "sb1", name: "Ventara", brand: { id: "b1", name: "Amberstone" } }];
-    return { sub_brand: { id: "sb1", name: "Ventara" }, brand: { id: "b1", name: "Amberstone" }, assigned_manager: { id: "u1", full_name: "Rahul Sharma" } };
+    if (url === "/public/sub-brands") return [{ id: "sb1", name: "Moon & Baker", brand: { id: "b1", name: "SSA India" } }];
+    return { sub_brand: { id: "sb1", name: "Moon & Baker" }, brand: { id: "b1", name: "SSA India" }, assigned_manager: { id: "u1", full_name: "Rahul Sharma" } };
   }),
 }));
 
 const lead = {
   id: "0b7e73d2-6e39-41fc-ad55-e5fe1ffa2593", full_name: "Rahul Patel", email: "r@example.com", phone: "+919876543210", reason: "Project discussion", has_photo: false,
-  brand: { id: "b1", name: "Amberstone" }, sub_brand: { id: "sb1", name: "Ventara" },
+  brand: { id: "b1", name: "SSA India" }, sub_brand: { id: "sb1", name: "Moon & Baker" },
   assigned_manager: { id: "u1", full_name: "Rahul Sharma" }, registered_by: null, created_at: "2026-11-23T07:30:00Z",
 };
 
@@ -51,7 +51,7 @@ describe("NewLead (public reception form)", () => {
     await user.type(screen.getByLabelText("Phone number"), "9876543210");
     await user.type(screen.getByLabelText("Reason for visit"), "Project discussion");
     await user.click(screen.getByRole("combobox"));
-    await user.click(await screen.findByRole("option", { name: "Ventara" }));
+    await user.click(await screen.findByRole("option", { name: "Moon & Baker" }));
     expect(await screen.findByText("Rahul Sharma")).toBeInTheDocument(); // read-only preview
 
     await user.click(screen.getByRole("button", { name: "Check in" }));

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ArrowRightLeft, Pencil, Plus, Search, X } from "lucide-react";
 import { useState } from "react";
-import { Badge, Button, Card, Dialog, EmptyState, Input, PageHeader, Combobox, StatusBadge, Switch, Table, TableSkeleton, Td, Th, useToast } from "../../components/ui";
+import { Badge, Button, Card, Dialog, EmptyState, Input, PageHeader, Combobox, StatusBadge, Switch, Table, TableSkeleton, Td, Th, useToast, Alert } from "../../components/ui";
 import { api, ApiError, get } from "../../lib/api";
 import { atLeast } from "../../lib/roles";
 import type { AdminSubBrand, Brand, User } from "../../types/api";
@@ -43,10 +43,10 @@ export default function SubBrands() {
       <PageHeader title="Sub-brands" description="Each sub-brand routes new check-ins to one assigned manager."
         action={canManage ? <Button onClick={() => setDlg({ kind: "edit", sb: null })}><Plus className="size-4" />New sub-brand</Button> : undefined} />
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+        <div className="group flex min-h-9 w-56 items-center gap-2 rounded-xl border border-line bg-ground px-3 shadow-xs transition-all duration-150 hover:border-field focus-within:border-brand focus-within:bg-card focus-within:ring-4 focus-within:ring-brand/12">
+          <Search className="size-4 shrink-0 text-muted-foreground group-focus-within:text-brand" aria-hidden />
           <input type="search" aria-label="Search sub-brands" placeholder="Search sub-brands" value={q} onChange={(e) => setQ(e.target.value)}
-            className="h-9 w-56 rounded-lg border border-input bg-card pl-9 pr-3 text-sm shadow-xs placeholder:text-muted-foreground/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50" />
+            className="min-w-0 flex-1 bg-transparent text-sm outline-none! placeholder:text-muted-foreground/70" />
         </div>
         <Combobox ariaLabel="Filter by brand" value={brandId} onChange={setBrandId} allLabel="All brands" options={brands.data?.map((b) => ({ value: b.id, label: b.name })) ?? []} />
         <Combobox ariaLabel="Filter by manager" value={assigneeId} onChange={setAssigneeId} allLabel="All managers" options={assignees} />
@@ -54,15 +54,15 @@ export default function SubBrands() {
         {filtered && <Button variant="ghost" size="sm" onClick={clear}><X className="size-4" />Clear</Button>}
       </div>
       <Card>
-        <Table>
+        <Table label="Sub-brands" min="44rem">
           <thead><tr><Th>Sub-brand</Th><Th>Assigned manager</Th><Th>Check-ins</Th><Th>Status</Th><Th><span className="sr-only">Actions</span></Th></tr></thead>
           {subs.isLoading ? <TableSkeleton cols={5} rows={4} /> : (
             <tbody className="divide-y">
               {rows?.map((s) => (
-                <tr key={s.id} className="hover:bg-accent/40">
+                <tr key={s.id} className="hover:bg-ground">
                   <Td><div className="font-medium">{s.name}</div>
                     <div className="text-xs text-muted-foreground">{s.brand.name} {!s.brand_is_active && <Badge tone="danger">Brand inactive</Badge>}</div></Td>
-                  <Td><span className="inline-flex items-center gap-2">{s.assignee.full_name}{!s.assignee.is_active && <span title="Assigned manager is inactive"><AlertTriangle className="size-4 text-destructive" /></span>}</span></Td>
+                  <Td><span className="inline-flex items-center gap-2">{s.assignee.full_name}{!s.assignee.is_active && <span title="Assigned manager is inactive"><AlertTriangle className="size-4 text-warning" /></span>}</span></Td>
                   <Td className="tabular-nums">{s.lead_count}</Td>
                   <Td><div className="flex items-center gap-3">{canManage && <Switch checked={s.is_active} label={`${s.is_active ? "Deactivate" : "Activate"} ${s.name}`} onChange={() => toggle.mutate(s)} disabled={toggle.isPending} />}
                     {s.usable ? <StatusBadge active /> : <Badge tone={s.is_active ? "danger" : "neutral"}>{s.is_active ? "Unavailable" : "Inactive"}</Badge>}</div></Td>
@@ -114,7 +114,7 @@ function EditDialog({ sb, brands, onClose }: { sb: AdminSubBrand | null; brands:
           <Combobox label="Assigned manager" value={userId} onChange={setUserId} placeholder={brandId ? "Select a manager…" : "Choose a brand first"} disabled={!brandId} required hint="Receives every check-in registered for this sub-brand."
             options={emps.data?.map((u) => ({ value: u.id, label: u.full_name })) ?? []} />
         </>}
-        {err && <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{err}</p>}
+        {err && <Alert tone="error">{err}</Alert>}
         <div className="flex justify-end gap-2 pt-2"><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" loading={save.isPending} disabled={!name.trim() || (!sb && (!brandId || !userId))}>Save</Button></div>
       </form>
     </Dialog>
@@ -134,7 +134,7 @@ function AssignDialog({ sb, onClose }: { sb: AdminSubBrand; onClose(): void }) {
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
         <Combobox label="New manager" value={userId} onChange={setUserId} placeholder="Select a manager…" required autoFocus
           options={emps.data?.map((u) => ({ value: u.id, label: u.full_name })) ?? []} />
-        <p className="rounded-lg bg-secondary/60 p-3 text-sm text-muted-foreground">Applies to <b>new</b> check-ins only. The {sb.lead_count} existing check-in{sb.lead_count === 1 ? "" : "s"} keep their original assignee.</p>
+        <p className="rounded-xl bg-secondary/60 p-3 text-sm text-muted-foreground">Applies to <b>new</b> check-ins only. The {sb.lead_count} existing check-in{sb.lead_count === 1 ? "" : "s"} keep their original assignee.</p>
         {err && <p role="alert" className="text-sm text-destructive">{err}</p>}
         <div className="flex justify-end gap-2 pt-2"><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" loading={save.isPending} disabled={!userId || userId === sb.assignee.id}>Reassign</Button></div>
       </form>

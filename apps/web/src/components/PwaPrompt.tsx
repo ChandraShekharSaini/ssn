@@ -81,7 +81,7 @@ export function PwaPrompt() {
     const onInstalled = () => {
       setDeferred(null);
       setBanner(null);
-      void showAppNotification("Amberstone Check-ins installed", {
+      void showAppNotification("SSA India Check-ins installed", {
         body: "Open it from your home screen anytime.",
         tag: "pwa-installed",
         url: "/",
@@ -180,7 +180,7 @@ export function PwaPrompt() {
             <BannerRow
               icon={<Download className="size-4 text-primary" />}
               title="Install Check-ins"
-              body="Add Amberstone Check-ins to your device for faster access."
+              body="Add SSA India Check-ins to your device for faster access."
               primary="Install"
               onPrimary={() => void install()}
               primaryLoading={installing}
@@ -224,15 +224,15 @@ export function PwaPrompt() {
       >
         <ol className="space-y-3 text-sm text-foreground">
           <li className="flex gap-3">
-            <span className="grid size-6 shrink-0 place-items-center rounded-md bg-accent font-mono text-xs font-medium">1</span>
-            <span>Tap the <Share className="mx-0.5 inline size-3.5 align-text-bottom text-primary" aria-hidden /> Share button in Safari.</span>
+            <span className="grid size-6 shrink-0 place-items-center rounded-ctl bg-accent tabular-nums text-xs font-medium">1</span>
+            <span>Tap the <Share className="mx-1 inline size-3.5 align-text-bottom text-primary" aria-hidden /> Share button in Safari.</span>
           </li>
           <li className="flex gap-3">
-            <span className="grid size-6 shrink-0 place-items-center rounded-md bg-accent font-mono text-xs font-medium">2</span>
+            <span className="grid size-6 shrink-0 place-items-center rounded-ctl bg-accent tabular-nums text-xs font-medium">2</span>
             <span>Scroll and choose <strong>Add to Home Screen</strong>.</span>
           </li>
           <li className="flex gap-3">
-            <span className="grid size-6 shrink-0 place-items-center rounded-md bg-accent font-mono text-xs font-medium">3</span>
+            <span className="grid size-6 shrink-0 place-items-center rounded-ctl bg-accent tabular-nums text-xs font-medium">3</span>
             <span>Tap <strong>Add</strong>. Open Check-ins from your home screen anytime.</span>
           </li>
         </ol>
@@ -259,12 +259,12 @@ function BannerRow({
 }) {
   return (
     <div className="flex gap-3">
-      <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-lg bg-accent">{icon}</span>
+      <span className="mt-1 grid size-9 shrink-0 place-items-center rounded-xl bg-accent">{icon}</span>
       <div className="min-w-0 flex-1">
         <div className="flex items-start justify-between gap-2">
           <p className="font-medium leading-tight">{title}</p>
           {onClose && (
-            <button type="button" onClick={onClose} className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Dismiss">
+            <button type="button" onClick={onClose} className="rounded-ctl p-1 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Dismiss">
               <X className="size-4" />
             </button>
           )}

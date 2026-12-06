@@ -54,7 +54,7 @@ export function PhotoUpload({ label, upload, onChange, onBusyChange, hint }: Pro
   }
 
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-2">
       <span id={`${uid}-l`} className="text-sm font-medium text-foreground">{label} <span className="font-normal text-muted-foreground">(optional)</span></span>
       <input ref={input} id={uid} type="file" accept={ACCEPT} capture="user" className="sr-only" aria-labelledby={`${uid}-l`}
         onChange={(e) => pick(e.target.files?.[0])} />
