@@ -64,22 +64,23 @@ def main() -> None:
         set_password(db, brand_admin, PASSWORD)
         print(f"  admin         {ba_email}")
 
-        for sb_name, sb_desc, mgr_email, receptionists in SUB_BRANDS:
-            manager = users.create(db, brand_admin, UserCreate(
-                full_name=f"{sb_name} Manager", email=mgr_email,
-                password=PLACEHOLDER_PASSWORD, role=Role.manager, brand_id=brand.id))
-            set_password(db, manager, PASSWORD)
-            print(f"  manager       {mgr_email}")
+        for sb_name, sb_desc, owner_email, managers, receptionists in SUB_BRANDS:
+            owner = users.create(db, brand_admin, UserCreate(
+                full_name=f"{sb_name} Admin", email=owner_email,
+                password=PLACEHOLDER_PASSWORD, role=Role.sub_brand_admin, brand_id=brand.id))
+            set_password(db, owner, PASSWORD)
+            print(f"  sub_brand_admin {owner_email}")
 
             sb = sub_brands.create(db, brand_admin, SubBrandCreate(
-                brand_id=brand.id, name=sb_name, description=sb_desc, assigned_user_id=manager.id))
+                brand_id=brand.id, name=sb_name, description=sb_desc, assigned_user_id=owner.id))
 
-            for rc_name, rc_email in receptionists:
-                receptionist = users.create(db, manager, UserCreate(
-                    full_name=rc_name, email=rc_email,
-                    password=PLACEHOLDER_PASSWORD, role=Role.receptionist, sub_brand_id=sb.id))
-                set_password(db, receptionist, PASSWORD)
-                print(f"  receptionist  {rc_email}")
+            for role, team in ((Role.manager, managers), (Role.receptionist, receptionists)):
+                for full_name, email in team:
+                    member = users.create(db, owner, UserCreate(
+                        full_name=full_name, email=email,
+                        password=PLACEHOLDER_PASSWORD, role=role, sub_brand_id=sb.id))
+                    set_password(db, member, PASSWORD)
+                    print(f"  {role.value:<15} {email}")
 
         print(f"\nDone. Super admin password: {SUPER_ADMIN_PASSWORD}; all other accounts: {PASSWORD}")
 

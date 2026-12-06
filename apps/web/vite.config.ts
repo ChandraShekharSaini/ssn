@@ -29,7 +29,9 @@ export default defineConfig({
           { src: "pwa-512x512.png", sizes: "512x512", type: "image/png" },
           { src: "pwa-maskable-512x512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
         ],
+        display_override: ["standalone", "minimal-ui"],
         shortcuts: [
+          { name: "Check-ins", short_name: "Check-ins", url: "/check-ins", icons: [{ src: "pwa-192x192.png", sizes: "192x192" }] },
           { name: "New check-in", short_name: "Check-in", url: "/check-in", icons: [{ src: "pwa-192x192.png", sizes: "192x192" }] },
           { name: "Dashboard", short_name: "Dashboard", url: "/dashboard", icons: [{ src: "pwa-192x192.png", sizes: "192x192" }] },
         ],

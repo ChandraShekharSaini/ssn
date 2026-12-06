@@ -55,14 +55,14 @@ export function PhotoUpload({ label, upload, onChange, onBusyChange, hint }: Pro
 
   return (
     <div className="space-y-2">
-      <span id={`${uid}-l`} className="text-sm font-medium text-foreground">{label} <span className="font-normal text-muted-foreground">(optional)</span></span>
+      <span id={`${uid}-l`} className="text-sm font-semibold text-ink">{label} <span className="font-normal text-muted-foreground">(optional)</span></span>
       <input ref={input} id={uid} type="file" accept={ACCEPT} capture="user" className="sr-only" aria-labelledby={`${uid}-l`}
         onChange={(e) => pick(e.target.files?.[0])} />
       {preview ? (
-        <div className="flex items-center gap-4 rounded-lg border bg-card p-3">
-          <div className="relative size-20 shrink-0 overflow-hidden rounded-lg bg-muted">
+        <div className="flex items-center gap-4 rounded-2xl border border-line bg-card p-3">
+          <div className="relative size-20 shrink-0 overflow-hidden rounded-xl bg-ground">
             <img src={preview} alt="Selected visitor photo" className={cn("size-full object-cover", busy && "opacity-50")} />
-            {busy && <Loader2 className="absolute inset-0 m-auto size-6 animate-spin text-primary" aria-label="Uploading" />}
+            {busy && <Loader2 className="absolute inset-0 m-auto size-6 animate-spin text-brand" aria-label="Uploading" />}
           </div>
           <div className="flex flex-1 flex-wrap justify-end gap-2">
             <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => input.current?.click()}><RefreshCw className="size-4" />Replace</Button>
@@ -73,15 +73,15 @@ export function PhotoUpload({ label, upload, onChange, onBusyChange, hint }: Pro
         <label htmlFor={uid}
           onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
           onDrop={(e) => { e.preventDefault(); setOver(false); pick(e.dataTransfer.files[0]); }}
-          className={cn("flex cursor-pointer flex-col items-center gap-1 rounded-lg border-2 border-dashed px-4 py-6 text-center transition hover:border-primary hover:bg-accent/40",
-            "has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring/50", over ? "border-primary bg-accent/60" : "border-input")}>
-          {busy ? <Loader2 className="size-6 animate-spin text-primary" aria-label="Uploading" /> : <UploadCloud className="size-6 text-muted-foreground" aria-hidden />}
+          className={cn("flex cursor-pointer flex-col items-center gap-1 rounded-2xl border-2 border-dashed px-4 py-5 text-center transition hover:border-brand hover:bg-tint/40",
+            "has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-brand/12", over ? "border-brand bg-tint" : "border-line")}>
+          {busy ? <Loader2 className="size-6 animate-spin text-brand" aria-label="Uploading" /> : <UploadCloud className="size-6 text-muted-foreground" aria-hidden />}
           <span className="text-sm font-medium">Upload or drop a photo</span>
           <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Camera className="size-3.5" aria-hidden />or use the camera on a tablet or phone</span>
         </label>
       )}
       {hint && !error && <p className="text-xs text-muted-foreground">{hint}</p>}
-      {error && <p role="alert" className="text-xs font-medium text-destructive">{error}</p>}
+      {error && <p role="alert" className="text-sm font-medium text-danger">{error}</p>}
     </div>
   );
 }

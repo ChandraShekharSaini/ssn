@@ -36,7 +36,7 @@ def to_out(db: Session, sb: SubBrand) -> SubBrandOut:
 
 def _out(sb: SubBrand, count: int) -> SubBrandOut:
     return SubBrandOut(
-        id=sb.id, name=sb.name, description=sb.description, is_active=sb.is_active,
+        id=sb.id, name=sb.name, description=sb.description, logo_url=sb.logo_url, logo_bg=sb.logo_bg, is_active=sb.is_active,
         brand={"id": sb.brand.id, "name": sb.brand.name}, brand_is_active=sb.brand.is_active,
         assignee={"id": sb.assignee.id, "full_name": sb.assignee.full_name, "is_active": sb.assignee.is_active},
         lead_count=count, usable=is_usable(sb),
@@ -73,12 +73,12 @@ def list_sub_brands(
 
 def _manager(db: Session, user_id: uuid.UUID, brand_id: uuid.UUID) -> User:
     user = db.get(User, user_id)
-    if user is None or user.role != Role.manager:
-        raise BusinessRuleError("Assigned user must be an existing manager")
+    if user is None or user.role != Role.sub_brand_admin:
+        raise BusinessRuleError("Assigned user must be an existing sub brand admin")
     if not user.is_active:
-        raise BusinessRuleError("Assigned manager is inactive")
+        raise BusinessRuleError("Assigned sub brand admin is inactive")
     if user.brand_id != brand_id:
-        raise BusinessRuleError("Assigned manager belongs to a different brand")
+        raise BusinessRuleError("Assigned sub brand admin belongs to a different brand")
     return user
 
 
@@ -89,7 +89,7 @@ def create(db: Session, actor: User, data: SubBrandCreate) -> SubBrand:
         raise BusinessRuleError("Parent brand does not exist")
     _manager(db, data.assigned_user_id, brand.id)
     sb = SubBrand(
-        brand_id=data.brand_id, name=data.name, description=data.description,
+        brand_id=data.brand_id, name=data.name, description=data.description, logo_url=data.logo_url, logo_bg=data.logo_bg,
         assigned_user_id=data.assigned_user_id,
     )
     db.add(sb)

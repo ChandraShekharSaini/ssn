@@ -1,8 +1,15 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { FullPageLoader } from "../../components/ui/loader";
 import { api, get, setCsrfToken } from "../../lib/api";
 import type { Session, User } from "../../types/api";
 
-interface AuthState { user: User | null; setUser(u: User): void; loading: boolean; login(e: string, p: string): Promise<void>; logout(): Promise<void> }
+interface AuthState { user: User | null; setUser(u: User): void; loading: boolean; /** Set while a sign-in or sign-out is in progress. */ transition: Transition; login(e: string, p: string): Promise<void>; logout(): Promise<void> }
+type Transition = "signing-in" | "signing-out" | null;
+const LABEL = { "signing-in": "Signing you in", "signing-out": "Signing you out" } as const;
+// Keep the loading screen up at least this long so a fast response never flashes it.
+const MIN_MS = 700;
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 const Ctx = createContext<AuthState>(null!);
 
 // The session lives in an httpOnly cookie the page can't read, so remember that a login
@@ -29,6 +36,7 @@ export const useAuth = () => useContext(Ctx);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [transition, setTransition] = useState<Transition>(null);
 
   useEffect(() => {
     restoreSession()
@@ -36,17 +44,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .finally(() => setLoading(false));
   }, []);
 
-  const login = async (email: string, password: string) => {
+  /** Run an auth event behind the full-screen loader (always cleared, even when it throws). */
+  const withLoader = async (kind: NonNullable<Transition>, run: () => Promise<void>) => {
+    setTransition(kind);
+    const started = Date.now();
+    try {
+      await run();
+      await wait(Math.max(0, MIN_MS - (Date.now() - started)));
+    } finally {
+      setTransition(null);
+    }
+  };
+
+  const login = (email: string, password: string) => withLoader("signing-in", async () => {
     const s = (await api.post<{ data: Session }>("/auth/login", { email, password })).data.data;
     setCsrfToken(s.csrf_token);
     hint.set();
     setUser(s.user);
-  };
-  const logout = async () => {
+  });
+  const logout = () => withLoader("signing-out", async () => {
     await api.post("/auth/logout").catch(() => undefined);
     setCsrfToken("");
     hint.clear();
     setUser(null);
-  };
-  return <Ctx.Provider value={{ user, setUser, loading, login, logout }}>{children}</Ctx.Provider>;
+  });
+  return (
+    <Ctx.Provider value={{ user, setUser, loading, transition, login, logout }}>
+      {children}
+      {transition && <div className="fixed inset-0 z-70" role="alert" aria-live="assertive"><FullPageLoader label={LABEL[transition]} /></div>}
+    </Ctx.Provider>
+  );
 }

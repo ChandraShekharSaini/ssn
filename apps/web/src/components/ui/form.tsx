@@ -2,7 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import { CircleAlert, Eye, EyeOff } from "lucide-react";
 import { forwardRef, useId, useState, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from "react";
 import { cn } from "../../lib/utils";
-import { bare, icon as iconStyle, surface } from "./fieldStyles";
+import { bare, icon as iconStyle, surface, surfaceArea } from "./fieldStyles";
 import { Label } from "./label";
 
 
@@ -59,7 +59,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<H
     const uid = useId(); const fid = id ?? uid;
     return (
       <Field label={label} error={error} hint={hint} htmlFor={fid}>
-        <div className={cn(surface, "items-start py-2", className)}>
+        <div className={cn(surfaceArea, "items-start py-2", className)}>
           <textarea ref={ref} id={fid} aria-invalid={!!error} rows={3} {...p} className={cn(bare, "min-h-16 resize-y")} />
         </div>
       </Field>

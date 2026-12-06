@@ -53,4 +53,4 @@ def require_at_least(role: Role):
 
 SuperAdminUser = Annotated[User, Depends(require_at_least(Role.super_admin))]
 AdminUser = Annotated[User, Depends(require_at_least(Role.admin))]  # admin or above
-ManagerUser = Annotated[User, Depends(require_at_least(Role.manager))]  # manager or above
+SubBrandAdminUser = Annotated[User, Depends(require_at_least(Role.sub_brand_admin))]  # sub brand admin or above

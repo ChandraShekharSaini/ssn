@@ -12,7 +12,7 @@ export function ThemeToggle() {
   };
   return (
     <button type="button" onClick={toggle} aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
-      className="grid size-11 cursor-pointer place-items-center rounded-full text-ink transition-colors hover:bg-ground">
+      className="btn btn-ghost btn-icon text-ink">
       {dark ? <Sun className="size-4" aria-hidden /> : <Moon className="size-4" aria-hidden />}
     </button>
   );

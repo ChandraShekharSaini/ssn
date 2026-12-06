@@ -30,7 +30,7 @@ def list_brands(db: Session, actor: User, is_active: bool | None) -> list[Brand]
 
 
 def create(db: Session, actor: User, data: BrandCreate) -> Brand:
-    brand = Brand(name=data.name, description=data.description)
+    brand = Brand(name=data.name, description=data.description, logo_url=data.logo_url, logo_bg=data.logo_bg)
     db.add(brand)
     try:
         db.flush()

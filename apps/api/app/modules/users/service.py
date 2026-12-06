@@ -73,12 +73,12 @@ def _placement(db: Session, actor: User, role: Role, brand_ids: list[uuid.UUID] 
         return {}
     if role == Role.admin:
         return {"admin_brands": _admin_brands(db, actor, brand_ids or [])}
-    if role == Role.manager:
+    if role == Role.sub_brand_admin:
         if brand_id is None:
-            raise BusinessRuleError("A manager must belong to a brand")
+            raise BusinessRuleError("A sub brand admin must belong to a brand")
         return {"brand_id": _brand(db, actor, brand_id).id}
-    if sub_brand_id is None:
-        raise BusinessRuleError("A receptionist must be assigned to a sub-brand")
+    if sub_brand_id is None:  # manager / receptionist work in exactly one sub-brand
+        raise BusinessRuleError(f"A {role.value} must be assigned to a sub-brand")
     sb = _sub_brand(db, actor, sub_brand_id)
     return {"sub_brand_id": sb.id, "brand_id": sb.brand_id}
 
@@ -119,12 +119,12 @@ def update(db: Session, actor: User, user_id: uuid.UUID, data: UserUpdate) -> Us
         # Only the field that matters for this role may be changed; the rest is ignored by role.
         if user.role == Role.admin:
             changes["admin_brands"] = _admin_brands(db, actor, placement.get("brand_ids") or [])
-        elif user.role == Role.manager and "brand_id" in placement:
+        elif user.role == Role.sub_brand_admin and "brand_id" in placement:
             if placement["brand_id"] != user.brand_id and db.scalar(
                     select(SubBrand.id).where(SubBrand.assigned_user_id == user.id).limit(1)):
-                raise BusinessRuleError("Reassign this manager's sub-brands before moving them to another brand")
+                raise BusinessRuleError("Reassign this sub brand admin's sub-brands before moving them to another brand")
             changes["brand_id"] = _brand(db, actor, placement["brand_id"]).id
-        elif user.role == Role.receptionist and "sub_brand_id" in placement:
+        elif user.role in (Role.manager, Role.receptionist) and "sub_brand_id" in placement:
             sb = _sub_brand(db, actor, placement["sub_brand_id"])
             changes.update(sub_brand_id=sb.id, brand_id=sb.brand_id)
 
@@ -153,7 +153,7 @@ def set_status(db: Session, actor: User, user_id: uuid.UUID, is_active: bool) ->
         )
         if blocking:
             raise ConflictError(
-                "Reassign this manager's active sub-brands before deactivating",
+                "Reassign this sub brand admin's active sub-brands before deactivating",
                 details={"sub_brands": blocking},
             )
     user.is_active = is_active

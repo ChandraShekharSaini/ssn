@@ -27,6 +27,11 @@ class Settings(BaseSettings):
     docs_enabled: bool | None = None  # None = on outside production, off in production
     cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:5173"]
 
+    # Web push (VAPID). Leave unset to run without push: the in-app bell still works.
+    vapid_public_key: str | None = None
+    vapid_private_key: SecretStr | None = None
+    vapid_subject: str = "mailto:admin@example.com"
+
     default_phone_region: str = "IN"
     app_timezone: str = "Asia/Kolkata"  # day/week/month boundaries on the dashboard
     login_rate_limit_attempts: int = 5

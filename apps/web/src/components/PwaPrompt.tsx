@@ -264,7 +264,7 @@ function BannerRow({
         <div className="flex items-start justify-between gap-2">
           <p className="font-medium leading-tight">{title}</p>
           {onClose && (
-            <button type="button" onClick={onClose} className="rounded-ctl p-1 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Dismiss">
+            <button type="button" onClick={onClose} className="btn btn-ghost btn-icon btn-sm -mt-1 -mr-1" aria-label="Dismiss">
               <X className="size-4" />
             </button>
           )}

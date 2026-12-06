@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core.access import sub_brand_scope
 from app.modules.leads.models import Lead
-from app.modules.users.models import User
+from app.modules.users.models import Role, User
 
 
 @dataclass
@@ -25,10 +25,14 @@ class LeadFilters:
 def scope_conditions(user: User) -> list:
     """Authorization lives here so listing, detail, export and dashboard can never diverge.
 
-    super_admin: everything. admin: their brands. manager: the sub-brands they currently manage.
-    receptionist: their sub-brand. (Public-form leads have no creator, so scope is by sub-brand.)
+    super_admin: everything. admin: their brands. sub brand admin: the sub-brands they own.
+    manager: only the check-ins assigned to them. receptionist: their sub-brand.
+    (Public-form leads have no creator, so scope is by sub-brand.)
     """
-    return sub_brand_scope(user, Lead.sub_brand_id, Lead.brand_id)
+    conditions = sub_brand_scope(user, Lead.sub_brand_id, Lead.brand_id)
+    if user.role == Role.manager:
+        conditions.append(Lead.assigned_user_id == user.id)
+    return conditions
 
 
 def scoped(user: User) -> Select[tuple[Lead]]:

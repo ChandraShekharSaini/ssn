@@ -18,3 +18,20 @@ self.addEventListener("notificationclick", (event) => {
     })(),
   );
 });
+
+/** Web push: shows the check-in alert even when the app is closed. Payload: { title, body, url, tag }. */
+self.addEventListener("push", (event) => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch (e) { data = { title: "SSA India Check-ins", body: event.data ? event.data.text() : "" }; }
+  const url = typeof data.url === "string" && data.url.startsWith("/") ? data.url : "/check-ins";
+  event.waitUntil(
+    self.registration.showNotification(data.title || "New check-in", {
+      body: data.body || "",
+      icon: "/pwa-192x192.png",
+      badge: "/pwa-192x192.png",
+      tag: data.tag || "check-in",
+      renotify: true,
+      data: { url },
+    }),
+  );
+});

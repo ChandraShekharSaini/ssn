@@ -4,10 +4,10 @@ import { cn } from "../../lib/utils";
 import { Button } from "./button";
 import { Popover, PopoverContent, PopoverTrigger } from "./popover";
 
-/** Pill-free search box used in list toolbars. */
+/** Pill search box used in list toolbars. */
 export function SearchField({ value, onChange, placeholder, label }: { value: string; onChange(v: string): void; placeholder: string; label: string }) {
   return (
-    <div className="group flex min-h-11 flex-1 items-center gap-3 rounded-xl border border-line bg-ground px-4 shadow-xs transition-all duration-150 hover:border-field focus-within:border-brand focus-within:bg-card focus-within:ring-4 focus-within:ring-brand/12">
+    <div className="group flex min-h-11 flex-1 items-center gap-3 rounded-full border border-line bg-ground px-4 shadow-xs transition-all duration-150 hover:border-field focus-within:border-brand focus-within:bg-card focus-within:ring-4 focus-within:ring-brand/12">
       <Search className="size-5 shrink-0 text-muted-foreground group-focus-within:text-brand" aria-hidden />
       <input type="search" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder}
         className="min-w-0 flex-1 bg-transparent outline-none! placeholder:text-muted-foreground/70 [&::-webkit-search-cancel-button]:hidden" />
@@ -31,8 +31,7 @@ export function FilterPopover({ count, onOpen, onApply, onReset, resetDisabled, 
     <Popover open={open} onOpenChange={(o) => { if (o) onOpen(); setOpen(o); }}>
       <PopoverTrigger asChild>
         <button type="button" aria-label={count ? `Filters, ${count} applied` : "Filters"}
-          className={cn("inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl border px-4 text-sm font-semibold shadow-xs transition-colors",
-            open || count ? "border-blush bg-tint text-deep" : "border-line bg-card text-ink hover:border-field")}>
+          className={cn("btn btn-secondary", (open || count > 0) && "bg-tint")}>
           <SlidersHorizontal className="size-5" aria-hidden />Filters
           {count > 0 && <span className="grid size-5 place-items-center rounded-full bg-brand text-xs font-bold text-white tabular-nums">{count}</span>}
         </button>
@@ -42,7 +41,7 @@ export function FilterPopover({ count, onOpen, onApply, onReset, resetDisabled, 
           <div className="flex items-center justify-between border-b border-line px-4 py-3">
             <h2 className="text-base">Filters</h2>
             <button type="button" onClick={onReset} disabled={resetDisabled}
-              className="text-sm font-medium text-brand hover:underline disabled:pointer-events-none disabled:opacity-40">Reset</button>
+              className="btn btn-ghost btn-sm text-brand">Reset</button>
           </div>
           <div className="space-y-4 p-4">{children}</div>
           <div className="flex items-center justify-end gap-2 border-t border-line p-4">

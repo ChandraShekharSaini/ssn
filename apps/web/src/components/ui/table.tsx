@@ -2,20 +2,23 @@ import { ChevronLeft, ChevronRight, Inbox } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { cn } from "../../lib/utils";
 import { Button } from "./button";
+import { Loader } from "./loader";
 
 /**
  * Horizontally scrollable table. The table keeps a minimum width so columns never squash or hide;
  * narrower screens scroll sideways. The first column stays pinned, and soft edge shadows show
  * when more content sits off-screen. Keyboard users can focus the region and scroll with the arrow keys.
  */
-export function Table({ children, label = "Table", min = "48rem", stickyFirst = true }:
-  { children: ReactNode; label?: string; min?: string; stickyFirst?: boolean }) {
+/** `busy`: a refetch (page, filter, sort) is in flight. The old rows stay visible but dimmed, with a loader on top. */
+export function Table({ children, label = "Table", min = "48rem", stickyFirst = true, busy = false }:
+  { children: ReactNode; label?: string; min?: string; stickyFirst?: boolean; busy?: boolean }) {
   const [scrolled, setScrolled] = useState(false);
   return (
     <div role="region" aria-label={`${label}, scrolls horizontally`} tabIndex={0} data-scrolled={scrolled || undefined}
       onScroll={(e) => setScrolled(e.currentTarget.scrollLeft > 0)}
-      className={cn("table-scroll", stickyFirst && "table-sticky")}>
-      <table className="w-full text-left text-sm" style={{ minWidth: min }}>{children}</table>
+      aria-busy={busy || undefined} className={cn("table-scroll relative", stickyFirst && "table-sticky")}>
+      <table className={cn("w-full text-left text-sm transition-opacity duration-150", busy && "pointer-events-none opacity-50")} style={{ minWidth: min }}>{children}</table>
+      {busy && <div className="pointer-events-none absolute inset-x-0 top-24 grid h-0 place-items-center"><span className="rounded-full bg-card p-3 shadow-lg ring-1 ring-line"><Loader size="md" label="Updating results" /></span></div>}
     </div>
   );
 }

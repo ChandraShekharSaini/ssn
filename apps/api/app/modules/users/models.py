@@ -11,11 +11,12 @@ from app.core.database import Base
 
 
 class Role(str, enum.Enum):
-    """Strict hierarchy, highest first: super_admin > admin > manager > receptionist."""
+    """Strict hierarchy, highest first: super_admin > admin > sub_brand_admin > manager > receptionist."""
 
     super_admin = "super_admin"  # whole platform
     admin = "admin"  # one or more brands
-    manager = "manager"  # one or more sub-brands of a single brand
+    sub_brand_admin = "sub_brand_admin"  # owns one or more sub-brands of a single brand
+    manager = "manager"  # a single sub-brand; check-ins are assigned to managers in rotation
     receptionist = "receptionist"  # a single sub-brand
 
     @property
@@ -26,7 +27,9 @@ class Role(str, enum.Enum):
         return self.rank > other.rank
 
 
-_RANK = {Role.receptionist: 1, Role.manager: 2, Role.admin: 3, Role.super_admin: 4}
+_RANK = {
+    Role.receptionist: 1, Role.manager: 2, Role.sub_brand_admin: 3, Role.admin: 4, Role.super_admin: 5,
+}
 
 # Which brands an admin runs (many-to-many: a brand may have several admins).
 brand_admins = Table(
@@ -46,11 +49,11 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(320), unique=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     role: Mapped[Role] = mapped_column(Enum(Role, name="user_role"))
-    # Tenancy: managers and receptionists belong to exactly one brand; admins to many
+    # Tenancy: sub brand admins, managers and receptionists belong to exactly one brand; admins to many
     # (brand_admins); super admins to none.
     brand_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("brands.id", ondelete="RESTRICT"), index=True)
-    # Receptionists only: the one sub-brand whose check-ins they handle.
+    # Managers and receptionists: the one sub-brand whose check-ins they handle.
     sub_brand_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("sub_brands.id", ondelete="RESTRICT", use_alter=True,
                                        name="fk_users_sub_brand_id"), index=True)

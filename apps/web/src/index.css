@@ -36,18 +36,25 @@
   --page-gap: 1.25rem; /* 20px */
   --card-pad: 1.25rem; /* 20px */
 
-  /* Fluid type scale: clamp(min, linear between 390px and 1440px, max). */
-  --fs-giant: clamp(3rem, 1.6rem + 5.5vw, 6rem);
-  --fs-hero: clamp(2.375rem, 1.8rem + 2.2vw, 3.5rem);
-  --fs-display: clamp(1.875rem, 1.65rem + 0.9vw, 2.375rem);
-  --fs-h1: clamp(1.625rem, 1.5rem + 0.5vw, 2rem);
-  --fs-h2: clamp(1.375rem, 1.3rem + 0.35vw, 1.625rem);
-  --fs-h3: clamp(1.1875rem, 1.13rem + 0.2vw, 1.375rem);
-  --fs-h4: clamp(1.0625rem, 1.03rem + 0.12vw, 1.1875rem);
-  --fs-para: clamp(1rem, 0.97rem + 0.1vw, 1.0625rem);
-  --fs-small: clamp(0.875rem, 0.85rem + 0.1vw, 0.9375rem);
-  --fs-nav: clamp(0.75rem, 0.73rem + 0.08vw, 0.8125rem);
-  --fs-input: 1rem;
+  /*
+   * Type scale. `--scale` is the one dial: 1 = the design size, 1.1 = 10% larger everywhere, 0.9 = 10% smaller.
+   * Every font size below is a whole multiple of one scaled pixel (`--fs-unit`), so changing `--scale`
+   * moves the whole type system in step. Sizes are tuned slightly smaller than the Tailwind defaults.
+   */
+  --scale: 1;
+  --fs-unit: calc(var(--scale) * 1px);
+  --fs-micro: calc(10 * var(--fs-unit));
+  --fs-nav: calc(11 * var(--fs-unit));
+  --fs-small: calc(13 * var(--fs-unit));
+  --fs-para: calc(15 * var(--fs-unit));
+  --fs-h4: calc(17 * var(--fs-unit));
+  --fs-h3: calc(19 * var(--fs-unit));
+  --fs-h2: calc(22 * var(--fs-unit));
+  --fs-h1: calc(28 * var(--fs-unit));
+  --fs-display: calc(34 * var(--fs-unit));
+  --fs-hero: calc(44 * var(--fs-unit));
+  --fs-giant: calc(72 * var(--fs-unit));
+  --fs-input: calc(16 * var(--fs-unit)); /* never below 16px at scale 1: no iOS zoom */
 
   /* shadcn-style names kept so existing components resolve to the same tokens. */
   --background: var(--ground);
@@ -83,6 +90,7 @@
   --sidebar-ring: var(--brand);
 }
 
+@media (max-width: 639px) { :root { --fs-hero: calc(36 * var(--fs-unit)); --fs-giant: calc(52 * var(--fs-unit)); --fs-display: calc(30 * var(--fs-unit)); } }
 /* Spacing tokens step through multiples of 4px instead of interpolating. */
 @media (min-width: 640px)  { :root { --card-pad: 1.5rem; --page-gap: 1.5rem; } }
 @media (min-width: 1280px) { :root { --page-gap: 1.75rem; } }
@@ -233,7 +241,7 @@
   .btn {
     --dot: var(--brand);
     --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23fff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 11.5l7-7M5.5 4.5h6v6'/%3E%3C/svg%3E");
-    --btn-h: calc(var(--spacing) * 11);
+    --btn-h: calc(var(--spacing) * 10);
     --btn-gap: calc(var(--spacing) * 1);
     @apply inline-flex min-h-(--btn-h) shrink-0 cursor-pointer items-center justify-center gap-3 rounded-full
       border border-transparent p-(--btn-gap) pl-5 text-center text-sm leading-snug font-medium tracking-wide
@@ -265,6 +273,11 @@
   .dark .btn-secondary { color: var(--brand-text); }
   .btn-danger { @apply bg-danger text-white hover:brightness-95; }
   .btn-ghost { @apply text-muted-foreground hover:bg-ground hover:text-ink; }
+  /* Square-footprint round button for a lone icon (collapse, dismiss, close). */
+  .btn.btn-icon { @apply size-11 min-h-0 p-0; }
+  .btn.btn-icon.btn-sm { @apply size-9; }
+  /* Left-aligned full-width button for menu rows. */
+  .btn.btn-menu { @apply w-full justify-start gap-3 px-4 text-ink; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -323,3 +336,29 @@
   .route-bar { animation: none; width: 100%; }
 }
 @keyframes ssa-pulse { 0%, 100% { opacity: 0.4; } 50% { opacity: 1; } }
+
+/* Side sheet */
+@keyframes sheet-in { from { transform: translateX(100%); } to { transform: translateX(0); } }
+@keyframes sheet-out { from { transform: translateX(0); } to { transform: translateX(100%); } }
+@keyframes overlay-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes overlay-out { from { opacity: 1; } to { opacity: 0; } }
+.sheet-panel[data-state="open"] { animation: sheet-in 280ms cubic-bezier(0.22, 1, 0.36, 1); }
+.sheet-panel[data-state="closed"] { animation: sheet-out 180ms ease-in forwards; }
+.sheet-overlay[data-state="open"] { animation: overlay-in 150ms ease-out; }
+.sheet-overlay[data-state="closed"] { animation: overlay-out 150ms ease-in forwards; }
+
+/* Org chart: classic top-down tree with elbow connectors drawn from pseudo-elements. */
+.org { --org-line: color-mix(in oklab, var(--field) 55%, var(--line)); --org-gap: 1.75rem; }
+.org ul { display: flex; justify-content: center; padding-top: var(--org-gap); position: relative; margin: 0; list-style: none; }
+.org li { position: relative; padding: var(--org-gap) 0.625rem 0; display: flex; flex-direction: column; align-items: center; list-style: none; }
+.org li::before, .org li::after { content: ""; position: absolute; top: 0; right: 50%; width: 50%; height: var(--org-gap); border-top: 2px solid var(--org-line); }
+.org li::after { right: auto; left: 50%; border-left: 2px solid var(--org-line); }
+.org li:only-child { padding-top: 0; }
+.org li:only-child::before, .org li:only-child::after { display: none; }
+.org li:first-child::before, .org li:last-child::after { border: 0 none; }
+.org li:last-child::before { border-right: 2px solid var(--org-line); border-radius: 0 0.75rem 0 0; }
+.org li:first-child::after { border-radius: 0.75rem 0 0 0; }
+.org ul ul::before { content: ""; position: absolute; top: 0; left: 50%; height: var(--org-gap); border-left: 2px solid var(--org-line); }
+.org > ul { padding-top: 0; }
+.org > ul > li { padding-top: 0; }
+.org > ul > li::before, .org > ul > li::after { display: none; }

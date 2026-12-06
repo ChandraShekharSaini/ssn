@@ -1,5 +1,4 @@
 import { useQuery } from "@tanstack/react-query";
-import { ArrowUpRight } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Button, Card, CardHeader, EmptyState, Skeleton } from "../../components/ui";
@@ -14,7 +13,8 @@ const RANGES = [7, 30, 90] as const;
 const SCOPE_NOTE: Record<Role, string> = {
   super_admin: "Every brand, one view.",
   admin: "The brands you manage.",
-  manager: "The sub-brands you manage.",
+  sub_brand_admin: "The sub-brands you own.",
+  manager: "Check-ins assigned to you.",
   receptionist: "Your sub-brand's front desk.",
 };
 type Tab = "brand" | "sub_brand" | "manager";
@@ -62,7 +62,7 @@ export default function Dashboard() {
   const tabs: { id: Tab; label: string; rows?: CountBy[] }[] = [
     { id: "brand", label: "Brand", rows: d?.by_brand },
     { id: "sub_brand", label: "Sub-brand", rows: d?.by_sub_brand },
-    ...(atLeast(user, "admin") ? [{ id: "manager" as const, label: "Manager", rows: d?.by_manager }] : []),
+    ...(atLeast(user, "sub_brand_admin") ? [{ id: "manager" as const, label: "Manager", rows: d?.by_manager }] : []),
   ];
   const active = tabs.find((t) => t.id === tab) ?? tabs[0]!;
   const color = useMemo(() => seriesColor((active.rows ?? []).map((r) => r.name)), [active.rows]);
@@ -79,7 +79,7 @@ export default function Dashboard() {
           <h1>{greeting()}, {user?.full_name.split(" ")[0]}</h1>
           <p className="mt-2 text-sm text-muted-foreground">{today} · {SCOPE_NOTE[user?.role ?? "super_admin"]}</p>
         </div>
-        <div className="grid grid-flow-col gap-1 rounded-xl border border-line bg-ground p-1" role="group" aria-label="Date range">
+        <div className="grid grid-flow-col gap-1 rounded-full border border-line bg-ground p-1" role="group" aria-label="Date range">
           {RANGES.map((n) => (
             <button key={n} onClick={() => setDays(n)} aria-pressed={days === n}
               className={cn("min-h-9 rounded-ctl px-4 text-sm font-medium transition-colors",
@@ -109,10 +109,10 @@ export default function Dashboard() {
 
               <Card>
                 <CardHeader title="Where visitors went" action={
-                  <div className="grid grid-flow-col gap-1 rounded-xl border border-line bg-ground p-1" role="tablist">
+                  <div className="grid grid-flow-col gap-1 rounded-full border border-line bg-ground p-1" role="tablist">
                     {tabs.map((t) => (
                       <button key={t.id} role="tab" aria-selected={active.id === t.id} onClick={() => setTab(t.id)}
-                        className={cn("rounded-ctl px-3 py-1 text-sm font-medium transition-colors",
+                        className={cn("rounded-full px-3 py-1 text-sm font-medium transition-colors",
                           active.id === t.id ? "bg-card font-semibold text-deep shadow-sm" : "text-muted-foreground hover:text-ink")}>{t.label}</button>
                     ))}
                   </div>} />
@@ -122,7 +122,7 @@ export default function Dashboard() {
 
             <Card className="self-start">
               <CardHeader title="Latest check-ins" action={
-                <Link to="/check-ins" className="link inline-flex items-center gap-1 text-sm">All <ArrowUpRight className="size-3.5" aria-hidden /></Link>} />
+                <Link to="/check-ins" className="btn btn-secondary btn-sm">View all</Link>} />
               {!d ? <div className="p-5"><Skeleton className="h-48" /></div> : d.recent.length === 0 ? <EmptyState title="No check-ins yet" text="New visitors appear here as they sign in." /> : (
                 <ul className="divide-y">
                   {d.recent.slice(0, 8).map((l) => (

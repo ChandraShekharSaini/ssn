@@ -1,4 +1,4 @@
-import { useIsFetching } from "@tanstack/react-query";
+import { useIsFetching, useIsMutating } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useNavigation } from "react-router-dom";
 import { cn } from "../../lib/utils";
@@ -42,14 +42,15 @@ export function PageLoader({ label = "Loading page" }: { label?: string }) {
 }
 
 /**
- * Thin brand bar pinned to the top of the window. Runs while a route is being fetched and while
- * any page is waiting for its first data. Waits 120ms before showing so quick changes never flicker,
+ * Thin brand bar pinned to the top of the window. Runs while a route is being fetched, while
+ * any page is waiting for its first data, and while any save/update/delete is in flight. Waits 120ms before showing so quick changes never flicker,
  * then stays at least 400ms so it never blinks.
  */
 export function RouteProgress() {
   const nav = useNavigation();
   const loadingData = useIsFetching({ predicate: (q) => q.state.data === undefined }) > 0;
-  const busy = nav.state !== "idle" || loadingData;
+  const saving = useIsMutating() > 0;
+  const busy = nav.state !== "idle" || loadingData || saving;
   const [shown, setShown] = useState(false);
 
   useEffect(() => {

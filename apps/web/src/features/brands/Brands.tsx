@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Eye, Pencil, Plus, Power } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Badge, Button, Card, EmptyState, PageHeader, RowActions, StatusBadge, Switch, Table, TableSkeleton, Td, Th, useToast } from "../../components/ui";
+import { Badge, Button, Card, BrandMark, EmptyState, PageHeader, RowActions, StatusBadge, Switch, Table, TableSkeleton, Td, Th, useToast } from "../../components/ui";
 import { api, ApiError, get } from "../../lib/api";
 import { cn, initials } from "../../lib/utils";
 import type { AdminSubBrand, Brand } from "../../types/api";
@@ -41,7 +41,7 @@ export default function Brands() {
                     className="group cursor-pointer"
                     onClick={() => open(b)} onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) open(b); }}>
                     <Td><div className="flex items-center gap-3">
-                      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-tint font-display text-sm font-extrabold text-deep" aria-hidden>{initials(b.name)}</span>
+                      <BrandMark name={b.name} logoUrl={b.logo_url} bg={b.logo_bg} className="size-10 text-sm" />
                       <div className="min-w-0"><p className="font-semibold text-ink">{b.name}</p>
                         {b.description && <p className="max-w-64 truncate text-xs text-muted-foreground">{b.description}</p>}</div></div></Td>
                     <Td>{b.admins.length ? (
@@ -53,7 +53,7 @@ export default function Brands() {
                     <Td>{s.length ? <div className="flex items-center gap-2">{s.slice(0, 2).map((x) => <Badge key={x.id}>{x.name}</Badge>)}{s.length > 2 && <span className="text-xs text-muted-foreground">+{s.length - 2}</span>}</div> : <span className="text-muted-foreground">None</span>}</Td>
                     <Td className="tabular-nums font-medium">{s.reduce((a, x) => a + x.lead_count, 0).toLocaleString()}</Td>
                     <Td><div className="flex items-center gap-3" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-                      {isSuper && <Switch checked={b.is_active} label={`${b.is_active ? "Deactivate" : "Activate"} ${b.name}`} onChange={() => toggle.mutate(b)} disabled={toggle.isPending} />}
+                      {isSuper && <Switch checked={b.is_active} label={`${b.is_active ? "Deactivate" : "Activate"} ${b.name}`} onChange={() => toggle.mutate(b)} disabled={toggle.isPending} loading={toggle.isPending && toggle.variables?.id === b.id} />}
                       <StatusBadge active={b.is_active} /></div></Td>
                     <Td className="w-16 text-right"><RowActions label={`Actions for ${b.name}`} items={[
                       { label: "View details", icon: Eye, onSelect: () => open(b) },

@@ -71,7 +71,7 @@ export function Combobox({ value, onChange, options, placeholder = "Select…", 
       <PopoverTrigger asChild>
         <button type="button" role="combobox" id={uid} aria-expanded={open} aria-required={required} aria-label={label ? undefined : ariaLabel}
           aria-invalid={!!error} aria-describedby={error ? `${uid}-err` : undefined} disabled={disabled} autoFocus={autoFocus}
-          className={cn("group flex w-full items-center gap-3 rounded-xl border border-line bg-ground px-4 text-left text-sm text-ink shadow-xs transition-all duration-150 hover:border-field aria-expanded:border-brand aria-expanded:bg-card",
+          className={cn("group flex w-full items-center gap-3 rounded-full border border-line bg-ground px-4 text-left text-sm text-ink shadow-xs transition-all duration-150 hover:border-field aria-expanded:border-brand aria-expanded:bg-card",
             "focus-visible:border-brand focus-visible:bg-card focus-visible:ring-4 focus-visible:ring-brand/12 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60 aria-[invalid=true]:border-danger",
             HEIGHT[sz], !label && "w-auto min-w-40", className)}>
           {Icon && <Icon className="size-4.5 shrink-0 text-muted-foreground" aria-hidden />}

@@ -16,6 +16,10 @@ class Brand(Base):
     id: Mapped[uuid.UUID] = pk()
     name: Mapped[str] = mapped_column(String(120))
     description: Mapped[str | None] = mapped_column(Text)
+    # Public https URL the logo is fetched from by the browser; null = use the built-in mark.
+    logo_url: Mapped[str | None] = mapped_column(String(2048))
+    # Backdrop colour behind the logo (#rrggbb), for logos that need one, e.g. a white logo; null = white.
+    logo_bg: Mapped[str | None] = mapped_column(String(7))
     is_active: Mapped[bool] = mapped_column(Boolean, server_default=true())
     created_at: Mapped[datetime] = created_col()
     updated_at: Mapped[datetime] = updated_col()

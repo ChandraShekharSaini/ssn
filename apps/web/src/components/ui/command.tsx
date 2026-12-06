@@ -10,10 +10,10 @@ export function Command({ className, ...p }: ComponentProps<typeof CommandPrimit
 
 export function CommandInput({ className, ...p }: ComponentProps<typeof CommandPrimitive.Input>) {
   return (
-    <div className="flex items-center gap-2 border-b border-line px-3">
+    <div className="m-2 flex items-center gap-2 rounded-full border border-line bg-ground px-3.5 focus-within:border-brand focus-within:bg-card">
       <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden />
       <CommandPrimitive.Input {...p}
-        className={cn("h-10 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground disabled:opacity-50", className)} />
+        className={cn("h-10 w-full bg-transparent text-sm outline-none! placeholder:text-muted-foreground disabled:opacity-50", className)} />
     </div>
   );
 }

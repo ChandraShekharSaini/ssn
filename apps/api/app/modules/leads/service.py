@@ -1,4 +1,5 @@
 import hashlib
+import logging
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -10,9 +11,10 @@ from app.core.config import get_settings
 from app.core.exceptions import BusinessRuleError, NotFoundError
 from app.modules.audit import service as audit
 from app.modules.brands.models import Brand
-from app.modules.leads import repository
+from app.modules.leads import assignment, repository
 from app.modules.leads.models import IdempotencyKey, Lead, LeadPhoto
 from app.modules.leads.schemas import LeadCreate, LeadOut
+from app.modules.notifications import service as notifications
 from app.modules.sub_brands.models import SubBrand
 from app.modules.users.models import User
 
@@ -33,12 +35,13 @@ def _request_hash(data: LeadCreate) -> str:
     return hashlib.sha256(data.model_dump_json().encode()).hexdigest()
 
 
-def _lock(db: Session, model, pk: uuid.UUID):
+def _lock(db: Session, model, pk: uuid.UUID, *, write: bool = False):
     # FOR SHARE: a concurrent reassignment/deactivation (UPDATE) waits for us, and
     # we wait for it, so the lead is always built from a consistent snapshot.
+    # write=True is FOR UPDATE, used when we will change the row (the round-robin cursor).
     return db.scalar(
         select(model).options(lazyload("*")).where(model.id == pk)
-        .with_for_update(read=True).execution_options(populate_existing=True)
+        .with_for_update(read=not write).execution_options(populate_existing=True)
     )
 
 
@@ -50,20 +53,21 @@ def create(db: Session, actor: User | None, data: LeadCreate, idempotency_key: s
     if existing:
         return existing, False
 
-    sb = _lock(db, SubBrand, data.sub_brand_id)
+    sb = _lock(db, SubBrand, data.sub_brand_id, write=True)
     if sb is None:
         raise NotFoundError("Sub-brand not found")
     brand = _lock(db, Brand, sb.brand_id)
-    assignee = _lock(db, User, sb.assigned_user_id)
     if not sb.is_active:
         raise BusinessRuleError("This sub-brand is inactive")
     if not brand.is_active:
         raise BusinessRuleError("The parent brand is inactive")
-    if assignee is None or not assignee.is_active:
-        raise BusinessRuleError("This sub-brand has no active assigned manager")
-
     if data.photo_id and db.get(LeadPhoto, data.photo_id) is None:
         raise BusinessRuleError("The uploaded photo could not be found. Please upload it again")
+
+    picked = assignment.strategy.pick(db, sb)
+    assignee = _lock(db, User, picked.id) if picked is not None else None
+    if assignee is None or not assignee.is_active:
+        raise BusinessRuleError("This sub-brand has no active manager to take check-ins")
 
     lead = Lead(
         full_name=data.full_name, email=data.email, phone=data.phone, reason=data.reason, photo_id=data.photo_id,
@@ -84,6 +88,11 @@ def create(db: Session, actor: User | None, data: LeadCreate, idempotency_key: s
     audit.record(db, actor.id if actor else None, "lead.create", "lead", lead.id, sub_brand_id=str(sb.id))
     db.commit()
     db.refresh(lead)
+    try:  # best effort: telling the team must never fail a visitor's check-in
+        notifications.notify_check_in(db, lead)
+    except Exception:  # noqa: BLE001
+        db.rollback()
+        logging.getLogger(__name__).exception("Check-in notifications failed")
     return lead, True
 
 

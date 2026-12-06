@@ -1,4 +1,4 @@
-"""Role hierarchy: super_admin > admin (brands) > manager (sub-brands) > receptionist (one sub-brand).
+"""Role hierarchy: super_admin > admin (brands) > sub_brand_admin (owns sub-brands) > manager > receptionist.
 
 Runs against a migrated Postgres given by TEST_DATABASE_URL; skipped otherwise. Every run
 creates its own uniquely named brands/users, so it is safe to re-run on the same database.
@@ -56,11 +56,14 @@ def world():
         db.add_all(brands.values()); db.flush()
         admin_a, admin_b = user("adminA", Role.admin), user("adminB", Role.admin)
         admin_a.admin_brands = [brands["A"]]; admin_b.admin_brands = [brands["B"]]
-        mgr = {k: user(f"m{k}", Role.manager, brand_id=brands[k[0]].id) for k in ("A1", "A2", "B1")}
+        mgr = {k: user(f"s{k}", Role.sub_brand_admin, brand_id=brands[k[0]].id) for k in ("A1", "A2", "B1")}
         for k, m in mgr.items():
             sb = SubBrand(brand_id=brands[k[0]].id, name=f"Sub{k} {tag}", assigned_user_id=m.id)
             db.add(sb); db.flush(); ids[f"sb{k}"] = sb.id
         user("rA1", Role.receptionist, brand_id=brands["A"].id, sub_brand_id=ids["sbA1"])
+        # two managers on SubA1 take check-ins in rotation; SubA2 and SubB1 have none (owner fallback)
+        for key in ("mgrA1a", "mgrA1b"):
+            user(key, Role.manager, brand_id=brands["A"].id, sub_brand_id=ids["sbA1"])
         db.commit()
         ids.update(brandA=brands["A"].id, brandB=brands["B"].id)
 
@@ -80,7 +83,7 @@ def names(rows, key="name"):
 
 def test_brand_visibility_and_management(world):
     t, ids = world["tag"], world["ids"]
-    sa, admin_a, mgr = world["as_"]("sa"), world["as_"]("adminA"), world["as_"]("mA1")
+    sa, admin_a, mgr = world["as_"]("sa"), world["as_"]("adminA"), world["as_"]("sA1")
     assert names(admin_a.data("/brands")) == {f"BrandA {t}"}
     assert admin_a.get(f"/brands/{ids['brandB']}").status_code == 404
     assert admin_a.post("/brands", json={"name": f"Nope {t}"}).status_code == 403  # only super admin
@@ -95,28 +98,28 @@ def test_brand_visibility_and_management(world):
 
 def test_sub_brand_scope(world):
     t, ids = world["tag"], world["ids"]
-    admin_a, mgr, rec = world["as_"]("adminA"), world["as_"]("mA1"), world["as_"]("rA1")
+    admin_a, mgr, rec = world["as_"]("adminA"), world["as_"]("sA1"), world["as_"]("rA1")
     assert names(admin_a.data("/sub-brands")) == {f"SubA1 {t}", f"SubA2 {t}"}
     assert names(mgr.data("/sub-brands")) == {f"SubA1 {t}"}
     assert names(rec.data("/sub-brands")) == {f"SubA1 {t}"}
     assert admin_a.get(f"/sub-brands/{ids['sbB1']}").status_code == 404
     assert mgr.get(f"/sub-brands/{ids['sbA2']}").status_code == 404
-    # manager may edit their own sub-brand's details, but not status or assignment
+    # sub brand admin may edit their own sub-brand's details, but not status or assignment
     assert mgr.patch(f"/sub-brands/{ids['sbA1']}", json={"description": "d"}).status_code == 200
     assert mgr.patch(f"/sub-brands/{ids['sbA1']}/status", json={"is_active": True}).status_code == 403
     assert rec.patch(f"/sub-brands/{ids['sbA1']}", json={"description": "d"}).status_code == 403
-    # cannot hand a sub-brand to a manager from another brand
-    r = admin_a.patch(f"/sub-brands/{ids['sbA1']}/assignment", json={"assigned_user_id": str(ids["mB1"])})
+    # cannot hand a sub-brand to a sub brand admin from another brand
+    r = admin_a.patch(f"/sub-brands/{ids['sbA1']}/assignment", json={"assigned_user_id": str(ids["sB1"])})
     assert r.status_code == 422
     assert admin_a.patch(f"/sub-brands/{ids['sbA1']}/assignment",
-                         json={"assigned_user_id": str(ids["mA2"])}).status_code == 200
-    # the old manager loses access immediately; restore so other tests keep their fixture
+                         json={"assigned_user_id": str(ids["sA2"])}).status_code == 200
+    # the old owner loses access immediately; restore so other tests keep their fixture
     assert mgr.get(f"/sub-brands/{ids['sbA1']}").status_code == 404
     assert admin_a.patch(f"/sub-brands/{ids['sbA1']}/assignment",
-                         json={"assigned_user_id": str(ids["mA1"])}).status_code == 200
+                         json={"assigned_user_id": str(ids["sA1"])}).status_code == 200
     # ... and a brand-B admin can't create under brand A
     r = world["as_"]("adminB").post("/sub-brands", json={
-        "brand_id": str(ids["brandA"]), "name": "x", "assigned_user_id": str(ids["mB1"])})
+        "brand_id": str(ids["brandA"]), "name": "x", "assigned_user_id": str(ids["sB1"])})
     assert r.status_code == 422
 
 
@@ -128,9 +131,10 @@ def test_lead_scope_follows_the_hierarchy(world):
     assert seen("sa") == {f"SubA1 {t}", f"SubA2 {t}", f"SubB1 {t}"}
     assert seen("adminA") == {f"SubA1 {t}", f"SubA2 {t}"}
     assert seen("adminB") == {f"SubB1 {t}"}
-    assert seen("mA2") <= {f"SubA1 {t}", f"SubA2 {t}"} and f"SubB1 {t}" not in seen("mA2")
-    assert seen("mB1") == {f"SubB1 {t}"}
+    assert seen("sA2") <= {f"SubA1 {t}", f"SubA2 {t}"} and f"SubB1 {t}" not in seen("sA2")
+    assert seen("sB1") == {f"SubB1 {t}"}
     assert seen("rA1") == {f"SubA1 {t}"}
+    assert seen("mgrA1a") | seen("mgrA1b") <= {f"SubA1 {t}"}
     rows = world["as_"]("sa").data("/leads", params={"q": t})["items"]
     b1 = next(r for r in rows if r["sub_brand"]["name"] == f"SubB1 {t}")
     assert world["as_"]("adminA").get(f"/leads/{b1['id']}").status_code == 404
@@ -141,15 +145,15 @@ def test_lead_scope_follows_the_hierarchy(world):
 
 
 def test_dashboard_is_scoped(world):
-    d = world["as_"]("mB1").data("/dashboard/summary")
-    assert (d["total_brands"], d["total_sub_brands"], d["total_managers"]) == (1, 1, 1)
+    d = world["as_"]("sB1").data("/dashboard/summary")
+    assert (d["total_brands"], d["total_sub_brands"], d["total_managers"]) == (1, 1, 0)
     assert {b["name"] for b in d["by_brand"]} == {f"BrandB {world['tag']}"}
     assert world["as_"]("adminA").data("/dashboard/summary")["total_sub_brands"] == 2
 
 
 def test_user_management_follows_rank_and_tenancy(world):
     t, ids = world["tag"], world["ids"]
-    sa, admin_a, mgr, rec = (world["as_"](k) for k in ("sa", "adminA", "mA1", "rA1"))
+    sa, admin_a, mgr, rec = (world["as_"](k) for k in ("sa", "adminA", "sA1", "rA1"))
     def new(role, email, **kw):
         return dict(full_name="New Person", email=f"{email}.{t}@t.io", password=PASSWORD, role=role, **kw)
 
@@ -157,40 +161,132 @@ def test_user_management_follows_rank_and_tenancy(world):
     # you can only create tiers strictly below you
     assert admin_a.post("/users", json=new("admin", "x1", brand_ids=[str(ids["brandA"])])).status_code == 403
     assert admin_a.post("/users", json=new("super_admin", "x2")).status_code == 403
-    assert mgr.post("/users", json=new("manager", "x3", brand_id=str(ids["brandA"]))).status_code == 403
+    assert mgr.post("/users", json=new("sub_brand_admin", "x3", brand_id=str(ids["brandA"]))).status_code == 403
     # ... inside your own brand / sub-brand
-    assert admin_a.post("/users", json=new("manager", "x4", brand_id=str(ids["brandB"]))).status_code == 422
-    assert admin_a.post("/users", json=new("manager", "x5", brand_id=str(ids["brandA"]))).status_code == 201
+    assert admin_a.post("/users", json=new("sub_brand_admin", "x4", brand_id=str(ids["brandB"]))).status_code == 422
+    assert admin_a.post("/users", json=new("sub_brand_admin", "x5", brand_id=str(ids["brandA"]))).status_code == 201
+    assert mgr.post("/users", json=new("manager", "m1", sub_brand_id=str(ids["sbA2"]))).status_code == 422
+    r = mgr.post("/users", json=new("manager", "m2", sub_brand_id=str(ids["sbA1"])))
+    assert r.status_code == 201 and r.json()["data"]["role"] == "manager"
     assert admin_a.post("/users", json=new("receptionist", "x6", sub_brand_id=str(ids["sbB1"]))).status_code == 422
     assert mgr.post("/users", json=new("receptionist", "x7", sub_brand_id=str(ids["sbA2"]))).status_code == 422
     r = mgr.post("/users", json=new("receptionist", "x8", sub_brand_id=str(ids["sbA1"])))
     assert r.status_code == 201 and r.json()["data"]["brand_id"] == str(ids["brandA"])
     # placement is required for the role
     assert sa.post("/users", json=new("admin", "x9")).status_code == 422
-    assert sa.post("/users", json=new("manager", "y1")).status_code == 422
+    assert sa.post("/users", json=new("sub_brand_admin", "y1")).status_code == 422
+    assert sa.post("/users", json=new("manager", "y3")).status_code == 422
     r = sa.post("/users", json=new("admin", "y2", brand_ids=[str(ids["brandA"]), str(ids["brandB"])]))
     assert r.status_code == 201 and len(r.json()["data"]["brand_ids"]) == 2
 
     # visibility: strictly lower tiers inside your tenancy only
     emails = lambda api: {u["email"] for u in api.data("/users")}
     mine = emails(admin_a)
-    assert f"ma1.{t}@t.io" in mine and f"ra1.{t}@t.io" in mine
-    assert f"mb1.{t}@t.io" not in mine and f"adminb.{t}@t.io" not in mine and f"admina.{t}@t.io" not in mine
-    assert {u["role"] for u in admin_a.data("/users")} <= {"manager", "receptionist"}
-    assert {u["role"] for u in mgr.data("/users")} == {"receptionist"}
-    assert f"mb1.{t}@t.io" in emails(sa)
-    assert admin_a.get(f"/users/{ids['mB1']}").status_code == 404
+    assert f"sa1.{t}@t.io" in mine and f"ra1.{t}@t.io" in mine
+    assert f"sb1.{t}@t.io" not in mine and f"adminb.{t}@t.io" not in mine
+    assert {u["role"] for u in admin_a.data("/users")} <= {"admin", "sub_brand_admin", "manager", "receptionist"}  # includes themselves
+    assert {u["role"] for u in mgr.data("/users")} <= {"sub_brand_admin", "manager", "receptionist"}
+    assert world["as_"]("mgrA1a").get("/users").status_code == 403  # managers don't manage the team
+    assert f"sb1.{t}@t.io" in emails(sa)
+    assert admin_a.get(f"/users/{ids['sB1']}").status_code == 404
     assert admin_a.patch(f"/users/{ids['adminB']}", json={"full_name": "Hacked"}).status_code == 404
-    assert mgr.patch(f"/users/{ids['mA2']}/status", json={"is_active": False}).status_code == 404
+    assert mgr.patch(f"/users/{ids['sA2']}/status", json={"is_active": False}).status_code == 404
     assert admin_a.patch(f"/users/{ids['rA1']}", json={"sub_brand_id": str(ids["sbB1"])}).status_code == 422
 
 
 def test_audit_log_is_limited_to_the_admins_own_brands(world):
     t = world["tag"]
-    assert world["as_"]("mA1").get("/audit-logs").status_code == 403
+    assert world["as_"]("sA1").get("/audit-logs").status_code == 403
     assert world["as_"]("rA1").get("/audit-logs").status_code == 403
     sa_actions = world["as_"]("sa").data("/audit-logs", params={"page_size": 100})["items"]
     assert any(a["user_name"] == f"sa {t}" or a["user_name"] for a in sa_actions)
     admin_logs = world["as_"]("adminA").data("/audit-logs", params={"page_size": 100})["items"]
     assert admin_logs and all(a["user_name"] and (t in a["user_name"]) for a in admin_logs)
     assert not any(a["user_name"] == f"adminB {t}" or a["user_name"] == f"mB1 {t}" for a in admin_logs)
+
+
+def _post_lead(world, sub_brand_key: str, tag_suffix: str):
+    r = TestClient(world["app"]).post(
+        "/api/v1/leads", headers={"Idempotency-Key": f"rr-{world['tag']}-{tag_suffix}"}, json={
+            "full_name": f"Rotation {tag_suffix}", "email": f"rr{tag_suffix}.{world['tag']}@x.io",
+            "phone": "+919820012345", "sub_brand_id": str(world["ids"][sub_brand_key]), "reason": "Rotation test"})
+    assert r.status_code == 201, r.text
+    return r.json()["data"]["assigned_manager"]["id"]
+
+
+def _active_managers(world, key="sA1"):
+    rows = world["as_"](key).data("/users", params={"role": "manager", "page_size": 100})
+    rows = rows["items"] if isinstance(rows, dict) else rows
+    return {u["id"] for u in rows if u["is_active"]}
+
+
+def test_round_robin_cycles_through_every_manager(world):
+    managers = _active_managers(world)
+    n = len(managers)
+    assert n >= 2
+    seq = [_post_lead(world, "sbA1", f"a{i}") for i in range(2 * n)]
+    assert set(seq) == managers
+    assert len(set(seq[:n])) == n  # a full lap hits each manager once
+    assert seq[:n] == seq[n:]  # and the order repeats
+
+
+def test_rotation_skips_inactive_managers_and_falls_back_to_the_owner(world):
+    ids = world["ids"]
+    owner = world["as_"]("sA1")
+    others = _active_managers(world) - {str(ids["mgrA1a"])}
+    for uid in others:
+        assert owner.patch(f"/users/{uid}/status", json={"is_active": False}).status_code == 200
+    try:
+        assert {_post_lead(world, "sbA1", f"s{i}") for i in range(3)} == {str(ids["mgrA1a"])}
+    finally:
+        for uid in others:
+            assert owner.patch(f"/users/{uid}/status", json={"is_active": True}).status_code == 200
+    # sub-brands without managers fall back to their sub brand admin
+    assert _post_lead(world, "sbB1", "fb") == str(ids["sB1"])
+
+
+def test_manager_sees_only_assigned_check_ins_while_the_owner_sees_all(world):
+    t, ids = world["tag"], world["ids"]
+    def mine(key):
+        rows = world["as_"](key).data("/leads", params={"q": t, "page_size": 100})["items"]
+        return {r["id"] for r in rows}
+    a, b, owner = mine("mgrA1a"), mine("mgrA1b"), mine("sA1")
+    assert a and b and not (a & b)  # disjoint, each non-empty after the rotation tests
+    assert a | b <= owner
+    for key, uid in (("mgrA1a", ids["mgrA1a"]), ("mgrA1b", ids["mgrA1b"])):
+        rows = world["as_"](key).data("/leads", params={"q": t, "page_size": 100})["items"]
+        assert all(r["assigned_manager"]["id"] == str(uid) for r in rows)
+
+
+def test_global_search_returns_only_what_the_caller_can_open(world):
+    t, ids = world["tag"], world["ids"]
+
+    def groups(key, q):
+        data = world["as_"](key).data("/search", params={"q": q, "limit": 20})
+        return {g["kind"]: g for g in data["groups"]}
+
+    # Check-ins: scoped exactly like the list view.
+    sa, admin_a, owner, rec = groups("sa", "Visitor"), groups("adminA", "Visitor"), groups("sA1", "Visitor"), groups("rA1", "Visitor")
+    titles = lambda g: {h["title"] for h in g["check_in"]["hits"]}
+    assert "Visitor B1" in titles(sa)
+    assert "Visitor B1" not in titles(admin_a) and {"Visitor A1", "Visitor A2"} <= titles(admin_a)
+    assert titles(owner) == {"Visitor A1"} and titles(rec) == {"Visitor A1"}
+    # A manager only finds check-ins assigned to them (the two managers' results never overlap).
+    a, b = groups("mgrA1a", "Rotation"), groups("mgrA1b", "Rotation")
+    ids_a = {h["id"] for h in a.get("check_in", {"hits": []})["hits"]}
+    ids_b = {h["id"] for h in b.get("check_in", {"hits": []})["hits"]}
+    assert not (ids_a & ids_b)
+    # Which groups exist depends on the role: people and sub-brands need a page to open.
+    assert "person" not in groups("rA1", t) and "sub_brand" not in groups("rA1", t)
+    assert "person" not in groups("mgrA1a", t)
+    assert "brand" not in groups("adminA", t) and "brand" in groups("sa", t)
+    # People and sub-brands stay inside the caller's tenancy.
+    emails = lambda g: {h["subtitle"] for h in g["person"]["hits"]}
+    assert f"sb1.{t}@t.io" not in emails(groups("sA1", t))
+    assert f"mgra1a.{t}@t.io" in emails(groups("sA1", t))
+    assert f"sb1.{t}@t.io" in emails(groups("sa", t))
+    assert {h["title"] for h in groups("sA1", "Sub")["sub_brand"]["hits"]} == {f"SubA1 {t}"}
+    # Input handling: too short is rejected, LIKE wildcards are literal, nothing found is an empty list.
+    assert world["as_"]("sa").get("/search", params={"q": "a"}).status_code == 422
+    assert world["as_"]("sa").data("/search", params={"q": "%%"})["groups"] == []
+    assert TestClient(world["app"]).get("/api/v1/search", params={"q": "Visitor"}).status_code == 401

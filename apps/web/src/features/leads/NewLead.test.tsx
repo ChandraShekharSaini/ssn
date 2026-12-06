@@ -43,19 +43,18 @@ describe("NewLead (public reception form)", () => {
     expect(post).not.toHaveBeenCalled();
   });
 
-  it("previews the assignee, submits with an Idempotency-Key and shows the confirmation", async () => {
+  it("previews the desk, submits with an Idempotency-Key and shows the confirmation", async () => {
     post.mockResolvedValue({ data: { data: lead } });
     const user = setup();
     await user.type(screen.getByLabelText("Full name"), "Rahul Patel");
     await user.type(screen.getByLabelText("Email address"), "r@example.com");
     await user.type(screen.getByLabelText("Phone number"), "9876543210");
     await user.type(screen.getByLabelText("Reason for visit"), "Project discussion");
-    await user.click(screen.getByRole("combobox"));
-    await user.click(await screen.findByRole("option", { name: "Moon & Baker" }));
-    expect(await screen.findByText("Rahul Sharma")).toBeInTheDocument(); // read-only preview
+    await user.click(await screen.findByRole("radio", { name: /Moon & Baker/ }));
+    expect(await screen.findByText(/A manager from Moon & Baker will meet you/)).toBeInTheDocument(); // read-only preview (no fixed manager: check-ins rotate)
 
     await user.click(screen.getByRole("button", { name: "Check in" }));
-    expect(await screen.findByRole("heading", { name: "Checked in successfully" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /checked in, Rahul/i })).toBeInTheDocument();
     expect(screen.getByText("Rahul Sharma")).toBeInTheDocument();
 
     const [url, body, cfg] = post.mock.calls[0];

@@ -4,7 +4,7 @@ from fastapi import APIRouter
 
 from app.common.responses import ApiResponse
 from app.core.exceptions import BusinessRuleError, NotFoundError
-from app.core.permissions import AdminUser, CurrentUser, Db, ManagerUser
+from app.core.permissions import AdminUser, CurrentUser, Db, SubBrandAdminUser
 from app.modules.sub_brands import service
 from app.modules.sub_brands.models import SubBrand
 from app.modules.sub_brands.schemas import (
@@ -19,7 +19,7 @@ public_router = APIRouter(prefix="/public/sub-brands", tags=["public"])
 @public_router.get("", response_model=ApiResponse[list[PublicSubBrand]])
 def public_list(db: Db):
     rows = service.list_sub_brands(db, None, brand_id=None, is_active=None, usable_only=True)
-    return ApiResponse(data=[PublicSubBrand(id=r.id, name=r.name, brand=r.brand) for r in rows])
+    return ApiResponse(data=[PublicSubBrand(id=r.id, name=r.name, logo_url=r.logo_url, logo_bg=r.logo_bg, brand=r.brand) for r in rows])
 
 
 @public_router.get("/{sub_brand_id}/assignee", response_model=ApiResponse[AssigneePreview])
@@ -51,7 +51,7 @@ def get_sub_brand(sub_brand_id: uuid.UUID, user: CurrentUser, db: Db):
 
 
 @router.patch("/{sub_brand_id}", response_model=ApiResponse[SubBrandOut])
-def update_sub_brand(sub_brand_id: uuid.UUID, body: SubBrandUpdate, actor: ManagerUser, db: Db):
+def update_sub_brand(sub_brand_id: uuid.UUID, body: SubBrandUpdate, actor: SubBrandAdminUser, db: Db):
     return ApiResponse(data=service.to_out(db, service.update(db, actor, sub_brand_id, body)))
 
 

@@ -1,10 +1,10 @@
 import type { Role, User } from "../types/api";
 
-/** Hierarchy, highest first: super admin > admin (brands) > manager (sub-brands) > receptionist. */
-export const ROLES: Role[] = ["super_admin", "admin", "manager", "receptionist"];
-export const ROLE_RANK: Record<Role, number> = { receptionist: 1, manager: 2, admin: 3, super_admin: 4 };
+/** Hierarchy, highest first: super admin > admin (brands) > sub brand admin (owns sub-brands) > manager > receptionist. */
+export const ROLES: Role[] = ["super_admin", "admin", "sub_brand_admin", "manager", "receptionist"];
+export const ROLE_RANK: Record<Role, number> = { receptionist: 1, manager: 2, sub_brand_admin: 3, admin: 4, super_admin: 5 };
 export const ROLE_LABEL: Record<Role, string> = {
-  super_admin: "Super admin", admin: "Admin", manager: "Manager", receptionist: "Receptionist",
+  super_admin: "Super admin", admin: "Admin", sub_brand_admin: "Sub brand admin", manager: "Manager", receptionist: "Receptionist",
 };
 
 export const atLeast = (user: Pick<User, "role"> | null | undefined, min: Role) =>

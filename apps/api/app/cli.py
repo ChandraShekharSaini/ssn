@@ -1,4 +1,4 @@
-"""Management commands: `python -m app.cli create-super-admin | seed`."""
+"""Management commands: `python -m app.cli create-super-admin | seed | set-logos`."""
 import argparse
 import getpass
 import random
@@ -28,6 +28,7 @@ from app.seed_accounts import (
     BRAND_ADMIN,
     PASSWORD,
     PLACEHOLDER_PASSWORD,
+    SUB_BRAND_LOGOS,
     SUB_BRANDS,
     SUPER_ADMIN,
     SUPER_ADMIN_PASSWORD,
@@ -99,15 +100,18 @@ def _purge_seed_leads(db, sub_ids: dict[str, object]) -> int:
     return n
 
 
+# Lobby hours with a late-morning and a mid-afternoon peak (hour -> relative weight).
+_HOUR_WEIGHTS = {9: 2, 10: 4, 11: 5, 12: 3, 13: 1, 14: 3, 15: 5, 16: 4, 17: 3, 18: 1}
+
+
 def _business_moment(rng: random.Random, now_local: datetime, day_offset: int) -> datetime:
-    """Weekday-biased stamp during lobby hours in the app timezone, stored as UTC."""
+    """A stamp during lobby hours in the app timezone (never in the future), stored as UTC."""
     when = now_local - timedelta(days=day_offset)
-    # Nudge weekends onto the previous Friday so charts look like real footfall.
-    if when.weekday() >= 5:
-        when -= timedelta(days=when.weekday() - 4)
-    hour = rng.choice([9, 10, 11, 12, 14, 15, 16, 17, 18])
-    minute = rng.randint(0, 59)
-    return when.replace(hour=hour, minute=minute, second=rng.randint(0, 59), microsecond=0).astimezone(UTC)
+    hour = rng.choices(list(_HOUR_WEIGHTS), weights=list(_HOUR_WEIGHTS.values()))[0]
+    when = when.replace(hour=hour, minute=rng.randint(0, 59), second=rng.randint(0, 59), microsecond=0)
+    if when > now_local:  # today's slot hasn't happened yet: use the previous day
+        when -= timedelta(days=1)
+    return when.astimezone(UTC)
 
 
 def _valid_phone(rng: random.Random) -> str:
@@ -117,29 +121,50 @@ def _valid_phone(rng: random.Random) -> str:
     return f"+91{prefix}{rng.randint(10000000, 99999999)}"
 
 
-def seed_demo_leads(db, sub_ids: dict[str, object], receptionist: User | None) -> None:
-    """Guaranteed quota per sub-brand over ~30 days (independent RNG streams, idempotent keys)."""
+def seed_demo_leads(
+    db,
+    sub_ids: dict[str, object],
+    receptionists: dict[str, list[User]] | None = None,
+    days: int = 30,
+    counts: dict[str, int] | None = None,
+) -> dict[str, int]:
+    """Random check-ins per sub-brand over the last `days` days (independent RNG streams,
+    idempotent keys). About 2 in 3 are logged by one of the sub-brand's receptionists, the rest
+    are public walk-ins. Returns how many new check-ins were created per sub-brand."""
     tz = ZoneInfo(get_settings().app_timezone)
     now_local = datetime.now(tz)
-    # Recent days weigh more so "this week / this month" tiles light up.
-    day_weights = list(range(30, 0, -1))
+    counts = counts or DEMO_LEAD_COUNTS
+    receptionists = receptionists or {}
+    # A gentle ramp towards today (0.6x to 1.6x) so the "this week" tiles light up without making
+    # older weeks look empty; weekends are quieter.
+    day_weights = [(0.6 + (days - d) / days) * (0.35 if (now_local - timedelta(days=d)).weekday() >= 5 else 1.0)
+                   for d in range(days)]
+    created_by_sub: dict[str, int] = {}
 
-    for name, count in DEMO_LEAD_COUNTS.items():
+    for name, count in counts.items():
         sub_id = sub_ids.get(name)
         if sub_id is None:
             continue
         slug = name.lower().replace(" ", "-")
-        # Separate stream per sub-brand → stable payloads even if the set of brands changes.
-        rng = random.Random(f"seed:{name}")
+        desk = list(receptionists.get(name, []))
+        rng_desk = random.Random(f"desk:{name}:{days}")
+        rng_desk.shuffle(desk)
+        logged = 0
+        # Separate stream per sub-brand, so payloads stay stable even if the set of brands changes.
+        rng = random.Random(f"seed:{name}:{days}")
+        made = 0
         for i in range(count):
             person = f"{rng.choice(FIRST)} {rng.choice(LAST)}"
             email = f"{person.lower().replace(' ', '.')}.{slug}.{i:03d}@example.com"
             phone = _valid_phone(rng)
             reason = rng.choice(REASONS.get(name, GENERIC_REASONS))
-            day = rng.choices(range(30), weights=day_weights)[0]
+            day = rng.choices(range(days), weights=day_weights)[0]
             when = _business_moment(rng, now_local, day)
-            # ~1 in 3 attributed to the reception desk; the rest are public walk-ins.
-            actor = receptionist if receptionist and rng.random() < 0.33 else None
+            # About 2 in 3 are logged at the desk, shared evenly between the receptionists.
+            actor = None
+            if desk and rng.random() < 0.67:
+                actor = desk[logged % len(desk)]
+                logged += 1
             lead, created = leads.create(
                 db, actor,
                 LeadCreate(full_name=person, email=email, phone=phone, reason=reason, sub_brand_id=sub_id),
@@ -148,6 +173,9 @@ def seed_demo_leads(db, sub_ids: dict[str, object], receptionist: User | None) -
             if created:
                 db.execute(update(Lead).where(Lead.id == lead.id).values(created_at=when))
                 db.commit()
+                made += 1
+        created_by_sub[name] = made
+    return created_by_sub
 
 
 def seed() -> None:
@@ -187,17 +215,19 @@ def seed() -> None:
 
         brand_admin = ensure(*BRAND_ADMIN, Role.admin, super_admin, brand_ids=[brand.id])
 
-        for sb_name, description, mgr_email, receptionists in SUB_BRANDS:
-            manager = ensure(f"{sb_name} Manager", mgr_email, Role.manager, brand_admin, brand_id=brand.id)
+        for sb_name, description, owner_email, managers, receptionists in SUB_BRANDS:
+            owner = ensure(f"{sb_name} Admin", owner_email, Role.sub_brand_admin, brand_admin, brand_id=brand.id)
             sb = db.scalar(select(SubBrand).where(SubBrand.brand_id == brand.id, SubBrand.name == sb_name))
             if sb is None:
                 sb = sub_brands.create(db, brand_admin, SubBrandCreate(
-                    brand_id=brand.id, name=sb_name, description=description, assigned_user_id=manager.id))
+                    brand_id=brand.id, name=sb_name, description=description, assigned_user_id=owner.id))
             elif not sb.description:
                 sb.description = description
                 db.commit()
+            for rc_name, rc_email in managers:
+                ensure(rc_name, rc_email, Role.manager, owner, sub_brand_id=sb.id)
             for rc_name, rc_email in receptionists:
-                ensure(rc_name, rc_email, Role.receptionist, manager, sub_brand_id=sb.id)
+                ensure(rc_name, rc_email, Role.receptionist, owner, sub_brand_id=sb.id)
 
         ids = {sb.name: sb.id for sb in db.scalars(select(SubBrand).where(SubBrand.brand_id == brand.id)).unique()}
         purged = _purge_seed_leads(db, ids)
@@ -207,7 +237,8 @@ def seed() -> None:
                 full_name=name, email=email, phone=phone, reason=reason, sub_brand_id=ids[sb_name]),
                 f"seed-lead-{i:04d}")
 
-        seed_demo_leads(db, ids, by_email.get(SUB_BRANDS[0][3][0][1]))
+        seed_demo_leads(db, ids, {
+            name: [by_email[e] for _, e in recs] for name, _d, _a, _m, recs in SUB_BRANDS})
 
         named = {name: 0 for name in DEMO_LEAD_COUNTS}
         for *_rest, sb_name, _reason in SEED_LEADS:
@@ -225,6 +256,20 @@ def seed() -> None:
             print(f"  {name:<13} {seeded} seeded ({demo} demo + {named.get(name, 0)} named){note}")
 
 
+def set_logos() -> None:
+    """Fill in missing sub-brand logos from `SUB_BRAND_LOGOS`. Never overwrites a logo someone already set."""
+    with SessionLocal() as db:
+        changed = 0
+        for sb in db.scalars(select(SubBrand)).unique():
+            url = SUB_BRAND_LOGOS.get(sb.name)
+            if url and not sb.logo_url:
+                sb.logo_url = url
+                changed += 1
+                print(f"  logo set: {sb.name}")
+        db.commit()
+        print(f"Done. {changed} sub-brand logo(s) set.")
+
+
 def main() -> None:
     p = argparse.ArgumentParser(prog="app.cli")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -232,9 +277,12 @@ def main() -> None:
     a.add_argument("--email", required=True)
     a.add_argument("--name", required=True)
     sub.add_parser("seed")
+    sub.add_parser("set-logos")
     args = p.parse_args()
     if args.cmd in ("create-super-admin", "create-admin"):
         create_super_admin(args.email, args.name, getpass.getpass("Password (min 10 chars): "))
+    elif args.cmd == "set-logos":
+        set_logos()
     else:
         seed()
 

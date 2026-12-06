@@ -20,8 +20,15 @@ class SubBrand(Base):
     )
     name: Mapped[str] = mapped_column(String(120))
     description: Mapped[str | None] = mapped_column(Text)
+    # Public https URL the browser loads the logo from; null = fall back to initials / the brand logo.
+    logo_url: Mapped[str | None] = mapped_column(String(2048))
+    logo_bg: Mapped[str | None] = mapped_column(String(7))
     assigned_user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), index=True
+    )
+    # Round-robin cursor: the manager who got the most recent check-in (see leads/assignment.py).
+    last_assigned_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
     )
     is_active: Mapped[bool] = mapped_column(Boolean, server_default=true())
     created_at: Mapped[datetime] = created_col()

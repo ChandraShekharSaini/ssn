@@ -27,7 +27,7 @@ export function Alert({ tone = "info", title, children, actions, onDismiss, clas
       </div>
       {onDismiss && (
         <button type="button" onClick={onDismiss} aria-label="Dismiss"
-          className="grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-ink/8 hover:text-ink">
+          className="btn btn-ghost btn-icon btn-sm shrink-0">
           <X className="size-4" aria-hidden />
         </button>
       )}

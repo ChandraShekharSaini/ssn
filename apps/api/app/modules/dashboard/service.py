@@ -11,7 +11,7 @@ from app.modules.dashboard.schemas import CountBy, DashboardSummary, DayCount
 from app.modules.leads import repository, service as leads
 from app.modules.leads.models import Lead
 from app.modules.sub_brands.models import SubBrand
-from app.modules.users.models import User
+from app.modules.users.models import Role, User
 
 
 def summary(db: Session, user: User, date_from: date | None, date_to: date | None) -> DashboardSummary:
@@ -60,7 +60,9 @@ def summary(db: Session, user: User, date_from: date | None, date_to: date | Non
         total_brands=db.scalar(select(func.count()).select_from(Brand).where(*brand_scope(user, Brand.id))) or 0,
         total_sub_brands=db.scalar(select(func.count()).select_from(SubBrand).where(*sb_scope)) or 0,
         total_managers=db.scalar(
-            select(func.count(func.distinct(SubBrand.assigned_user_id))).where(*sb_scope)) or 0,
+            select(func.count()).select_from(User).where(
+                User.role == Role.manager,
+                User.sub_brand_id.in_(select(SubBrand.id).where(*sb_scope)))) or 0,
         by_brand=by_brand, by_sub_brand=by_sub, by_manager=by_mgr, daily=daily,
         recent=[leads.to_out(r) for r in recent],
     )

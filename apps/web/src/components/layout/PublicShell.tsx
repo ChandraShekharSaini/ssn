@@ -8,16 +8,16 @@ export function PublicShell() {
   const { user } = useAuth();
   return (
     <div className="min-h-dvh bg-ground">
-      <header className="mx-auto flex h-16 max-w-5xl items-center justify-between px-(--page-pad)">
+      <header className="mx-auto flex h-16 max-w-6xl items-center justify-between px-(--page-pad)">
         <Logo />
         <div className="flex items-center gap-1">
           <ThemeToggle />
-          <Link to={user ? "/dashboard" : "/login"} className="inline-flex min-h-11 items-center rounded-full px-3 text-sm text-muted-foreground transition-colors hover:bg-card hover:text-ink">
+          <Link to={user ? "/dashboard" : "/login"} className="btn btn-secondary">
             {user ? "Dashboard" : "Staff sign in"}
           </Link>
         </div>
       </header>
-      <main id="content" className="mx-auto max-w-5xl px-(--page-pad) pb-16 pt-6"><Outlet /></main>
+      <main id="content" className="mx-auto max-w-6xl px-(--page-pad) pb-16 pt-6"><Outlet /></main>
     </div>
   );
 }

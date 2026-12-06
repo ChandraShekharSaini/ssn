@@ -20,7 +20,7 @@ export function RowActions({ label, items }: { label: string; items: RowAction[]
     <Menu.Root>
       <Menu.Trigger asChild>
         <button type="button" aria-label={label} onClick={stop} onKeyDown={(e) => e.key === "Enter" && e.stopPropagation()}
-          className="grid size-10 place-items-center rounded-xl text-muted-foreground transition-colors hover:bg-tint hover:text-deep data-[state=open]:bg-tint data-[state=open]:text-deep">
+          className="btn btn-ghost btn-icon hover:bg-tint hover:text-deep data-[state=open]:bg-tint data-[state=open]:text-deep">
           <Ellipsis className="size-5" aria-hidden />
         </button>
       </Menu.Trigger>

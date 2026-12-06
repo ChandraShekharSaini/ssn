@@ -2,7 +2,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Check, KeyRound, LogOut, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import { PwaSettings } from "../components/PwaSettings";
-import { Badge, Button, Card, CardHeader, Input, PageHeader, StatusBadge, useToast, Alert } from "../components/ui";
+import { Badge, Button, Card, CardHeader, Input, PageHeader, StatusBadge, useToast, Alert, Loader } from "../components/ui";
 import { useAuth } from "../features/auth/AuthContext";
 import { api, ApiError, get } from "../lib/api";
 import { ROLE_LABEL } from "../lib/roles";
@@ -11,8 +11,9 @@ import type { AdminSubBrand, Role, User } from "../types/api";
 
 const ACCESS: Record<Role, string[]> = {
   super_admin: ["Create brands and assign their admins", "Manage every user, brand and sub-brand", "View, search and export all check-ins", "View the full audit log"],
-  admin: ["Manage the brands you are assigned to", "Create sub-brands and assign their managers", "Add managers and receptionists", "View, search and export your brands' check-ins", "View your brands' audit log"],
-  manager: ["Manage the sub-brands assigned to you", "Add receptionists for your sub-brands", "View, search and export their check-ins"],
+  admin: ["Manage the brands you are assigned to", "Create sub-brands and assign their owners", "Add sub brand admins, managers and receptionists", "View, search and export your brands' check-ins", "View your brands' audit log"],
+  sub_brand_admin: ["Manage the sub-brands you own", "Add managers and receptionists for your sub-brands", "View, search and export their check-ins"],
+  manager: ["View and work the check-ins assigned to you", "Export your check-ins to CSV"],
   receptionist: ["View and search your sub-brand's check-ins", "Export check-ins to CSV", "Open the public check-in form"],
 };
 
@@ -36,7 +37,7 @@ export default function Profile() {
               {ACCESS[user.role].map((a) => <li key={a} className="flex gap-3"><Check className="mt-1 size-4 shrink-0 text-primary" aria-hidden />{a}</li>)}
             </ul>
           </Card>
-          {(user.role === "manager" || user.role === "receptionist") && <MySubBrands role={user.role} />}
+          {(user.role === "sub_brand_admin" || user.role === "manager" || user.role === "receptionist") && <MySubBrands role={user.role} />}
         </div>
 
         <div className="space-y-6">
@@ -119,10 +120,10 @@ function MySubBrands({ role }: { role: Role }) {
   const mine = subs.data ?? [];
   return (
     <Card>
-      <CardHeader title={role === "manager" ? "Your sub-brands" : "Your sub-brand"} description={role === "manager" ? "Check-ins for these are assigned to you." : "The desk you handle check-ins for."} />
+      <CardHeader title={role === "sub_brand_admin" ? "Your sub-brands" : "Your sub-brand"} description={role === "sub_brand_admin" ? "The sub-brands you own." : role === "manager" ? "Check-ins here are assigned to you in rotation." : "The desk you handle check-ins for."} />
       <div className="flex flex-wrap gap-2 p-5">
         {mine.length ? mine.map((s) => <Badge key={s.id} tone="success">{s.name} · {s.brand.name}</Badge>)
-          : <p className="text-sm text-muted-foreground">{subs.isLoading ? "Loading…" : "None assigned yet. Ask your manager or admin."}</p>}
+          : <p className="text-sm text-muted-foreground">{subs.isLoading ? <span className="inline-flex items-center gap-2"><Loader label="Loading your sub-brands" />Loading…</span> : "None assigned yet. Ask your sub brand admin or admin."}</p>}
       </div>
     </Card>
   );

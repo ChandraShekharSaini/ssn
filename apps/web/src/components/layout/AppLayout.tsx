@@ -1,16 +1,20 @@
+import { useQuery } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react";
-import { Building2, ChevronDown, ClipboardList, Download, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Plus, ScrollText, Search, Share, ShieldCheck, Smartphone, UserCircle, Layers, Users, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Building2, ChevronDown, ClipboardList, Download, LayoutDashboard, LogOut, Menu, Palette, PanelLeftClose, PanelLeftOpen, Plus, ScrollText, Search, Settings2, Share, ShieldCheck, Smartphone, UserCircle, Layers, Users, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../../features/auth/AuthContext";
+import { get } from "../../lib/api";
 import { type BeforeInstallPromptEvent, isIos, isStandalone } from "../../lib/pwa";
 import { ROLE_LABEL, atLeast } from "../../lib/roles";
 import { cn, initials } from "../../lib/utils";
-import type { Role } from "../../types/api";
+import type { Brand, Role } from "../../types/api";
 import { Button, Popover, PopoverContent, PopoverTrigger, ThemeToggle } from "../ui";
+import { CommandPalette } from "./CommandPalette";
+import { NotificationBell } from "../NotificationBell";
 import { Logo } from "./Logo";
 
-type NavItem = { to: string; label: string; icon: LucideIcon; min: Role };
+type NavItem = { to: string; label: string; icon: LucideIcon; min: Role; /** Visible to exactly these roles (still subject to `min`). */ only?: Role[] };
 // `min` = lowest role that sees the entry; higher roles see it too. Empty groups are hidden.
 const GROUPS: { id: string; label: string; items: NavItem[] }[] = [
   { id: "workspace", label: "Workspace", items: [
@@ -18,9 +22,11 @@ const GROUPS: { id: string; label: string; items: NavItem[] }[] = [
     { to: "/check-ins", label: "Check-ins", icon: ClipboardList, min: "receptionist" },
   ] },
   { id: "manage", label: "Manage", items: [
-    { to: "/brands", label: "Brands", icon: Building2, min: "admin" },
+    { to: "/brands", label: "Brands", icon: Building2, min: "super_admin" },
+    { to: "/brand-settings", label: "Brand settings", icon: Palette, min: "admin", only: ["admin"] },
+    { to: "/sub-brand-settings", label: "Sub-brand settings", icon: Settings2, min: "sub_brand_admin", only: ["sub_brand_admin"] },
     { to: "/sub-brands", label: "Sub-brands", icon: Layers, min: "admin" },
-    { to: "/team", label: "Team", icon: Users, min: "manager" },
+    { to: "/team", label: "Team", icon: Users, min: "sub_brand_admin" },
   ] },
   { id: "insights", label: "Insights", items: [
     { to: "/audit", label: "Audit logs", icon: ScrollText, min: "admin" },
@@ -49,19 +55,20 @@ function useInstall() {
 
 export function AppLayout() {
   const { user, logout } = useAuth();
-  const nav = useNavigate();
   const loc = useLocation();
   const [open, setOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSE_KEY) === "1");
   const [closed, setClosed] = useState<string[]>(readClosed);
-  const [term, setTerm] = useState("");
-  const searchRef = useRef<HTMLInputElement>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
   const app = useInstall();
+  // One visible brand (everyone below super admin, or a single-brand platform) brands the whole shell.
+  const brands = useQuery({ queryKey: ["brands"], enabled: !!user, staleTime: 5 * 60_000, queryFn: () => get<Brand[]>("/brands") });
+  const brand = brands.data?.length === 1 ? brands.data[0] : null;
 
   const groups = GROUPS
     .map((g) => ({
       ...g,
-      items: g.items.filter((n) => atLeast(user, n.min))
+      items: g.items.filter((n) => atLeast(user, n.min) && (!n.only || (!!user && n.only.includes(user.role))))
         .map((n) => (n.to === "/check-ins" && user?.role === "manager" ? { ...n, label: "My check-ins" } : n)),
     }))
     .filter((g) => g.items.length > 0);
@@ -84,33 +91,33 @@ export function AppLayout() {
     return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = prev; };
   }, [open]);
 
-  // "/" jumps to search from anywhere that is not a text field.
+  // Cmd/Ctrl+K toggles global search from anywhere (even inside a field); "/" opens it outside text fields.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setSearchOpen((o) => !o);
+        return;
+      }
       const t = e.target as HTMLElement | null;
       if (e.key !== "/" || e.metaKey || e.ctrlKey || t?.closest("input, textarea, select, [contenteditable]")) return;
       e.preventDefault();
-      searchRef.current?.focus();
+      setSearchOpen(true);
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, []);
-
-  const submitSearch = (e: React.FormEvent) => {
-    e.preventDefault();
-    const v = term.trim();
-    nav(v ? `/check-ins?q=${encodeURIComponent(v)}` : "/check-ins");
-    searchRef.current?.blur();
-  };
+  const pages = groups.flatMap((g) => g.items.map(({ to, label, icon }) => ({ to, label, icon })));
+  const shortcut = typeof navigator !== "undefined" && /mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent) ? "⌘K" : "Ctrl K";
 
   /** `rail` = icon-only desktop state. The drawer is always full width. */
   const renderSidebar = (rail: boolean) => (
     <div className="flex h-full flex-col bg-card text-ink">
       <div className={cn("flex h-16 shrink-0 items-center", rail ? "justify-center" : "justify-between pl-4 pr-3")}>
-        <Link to="/dashboard" aria-label="SSA India, dashboard"><Logo compact={rail} /></Link>
+        <Link to="/dashboard" aria-label={`${brand?.name ?? "SSA India"}, dashboard`}><Logo compact={rail} brand={brand} /></Link>
         {!rail && (
           <button onClick={toggleCollapsed} aria-label="Collapse sidebar" aria-expanded
-            className="hidden size-10 place-items-center rounded-xl text-muted-foreground transition-colors hover:bg-ground hover:text-ink lg:grid">
+            className="btn btn-ghost btn-icon hidden lg:inline-flex">
             <PanelLeftClose className="size-5" aria-hidden />
           </button>
         )}
@@ -119,14 +126,14 @@ export function AppLayout() {
       <nav aria-label="Main" className="flex-1 space-y-4 overflow-y-auto px-3 py-2">
         {rail && (
           <button onClick={toggleCollapsed} aria-label="Expand sidebar" aria-expanded={false}
-            className="mx-auto hidden size-10 place-items-center rounded-xl text-muted-foreground transition-colors hover:bg-ground hover:text-ink lg:grid">
+            className="btn btn-ghost btn-icon mx-auto hidden lg:flex">
             <PanelLeftOpen className="size-5" aria-hidden />
           </button>
         )}
-        {user?.role !== "manager" && (
+        {user?.role !== "sub_brand_admin" && user?.role !== "manager" && (
           <Link to="/check-in" title={rail ? "New check-in" : undefined} aria-label="New check-in"
-            className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand text-sm font-semibold text-white shadow-sm transition-[filter,transform] hover:brightness-110 active:scale-[0.98]">
-            <Plus className="size-5" strokeWidth={2.5} aria-hidden />{!rail && "New check-in"}
+            className={cn("btn btn-primary", rail ? "btn-icon mx-auto flex" : "w-full")}>
+            {rail ? <Plus className="size-5" aria-hidden /> : "New check-in"}
           </Link>
         )}
         {groups.map((g) => {
@@ -135,7 +142,7 @@ export function AppLayout() {
             <div key={g.id}>
               {rail ? <div className="mx-3 mb-2 h-px bg-line" aria-hidden /> : (
                 <button type="button" onClick={() => toggleGroup(g.id)} aria-expanded={!isClosed} aria-controls={`grp-${g.id}`}
-                  className="mb-1 flex min-h-9 w-full items-center justify-between rounded-lg px-3 text-xs font-semibold tracking-wider text-muted-foreground uppercase transition-colors hover:text-ink">
+                  className="mb-1 flex min-h-9 w-full items-center justify-between rounded-full px-3 text-xs font-semibold tracking-wider text-muted-foreground uppercase transition-colors hover:text-ink">
                   {g.label}<ChevronDown className={cn("size-4 transition-transform duration-200", isClosed && "-rotate-90")} aria-hidden />
                 </button>
               )}
@@ -144,7 +151,7 @@ export function AppLayout() {
                   {g.items.map(({ to, label, icon: Icon }) => (
                     <li key={to}>
                       <NavLink to={to} title={rail ? label : undefined} aria-label={rail ? label : undefined}
-                        className={({ isActive }) => cn("flex min-h-11 items-center rounded-xl border text-sm font-medium transition-colors",
+                        className={({ isActive }) => cn("flex min-h-11 items-center rounded-full border text-sm font-medium transition-colors",
                           rail ? "justify-center" : "gap-3 px-3",
                           isActive ? "border-brand bg-tint font-semibold text-deep" : "border-transparent text-muted-foreground hover:bg-ground hover:text-ink")}>
                         {({ isActive }) => (<>
@@ -180,7 +187,7 @@ export function AppLayout() {
           </div>
         )}
         <button onClick={logout} title={rail ? "Sign out" : undefined} aria-label="Sign out"
-          className={cn("flex min-h-11 w-full items-center rounded-xl text-sm font-medium text-muted-foreground transition-colors hover:bg-tint hover:text-deep", rail ? "justify-center" : "gap-3 px-3")}>
+          className={cn("btn btn-secondary", rail ? "btn-icon mx-auto flex" : "w-full")}>
           <LogOut className="size-5 shrink-0" aria-hidden />{!rail && "Sign out"}
         </button>
       </div>
@@ -200,23 +207,23 @@ export function AppLayout() {
       )}
       <div className="min-w-0">
         <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-line bg-card px-(--page-pad)">
-          <button className="grid size-11 shrink-0 place-items-center rounded-full transition-colors hover:bg-ground lg:hidden" onClick={() => setOpen(!open)} aria-label="Toggle menu" aria-expanded={open}>
+          <button className="btn btn-ghost btn-icon shrink-0 lg:hidden" onClick={() => setOpen(!open)} aria-label="Toggle menu" aria-expanded={open}>
             {open ? <X className="size-5" /> : <Menu className="size-5" />}
           </button>
 
-          <form onSubmit={submitSearch} role="search"
-            className="group flex min-h-11 min-w-0 max-w-xl flex-1 items-center gap-3 rounded-full border border-line bg-ground px-4 shadow-xs transition-all duration-150 hover:border-field focus-within:border-brand focus-within:bg-card focus-within:ring-4 focus-within:ring-brand/12">
-            <Search className="size-5 shrink-0 text-muted-foreground group-focus-within:text-brand" aria-hidden />
-            <input ref={searchRef} value={term} onChange={(e) => setTerm(e.target.value)} aria-label="Search check-ins" placeholder="Search check-ins"
-              className="min-w-0 flex-1 bg-transparent outline-none! placeholder:text-muted-foreground/70" />
-            <kbd className="hidden size-6 shrink-0 place-items-center rounded-md border border-line bg-card font-sans text-xs text-muted-foreground group-focus-within:hidden sm:grid" aria-hidden>/</kbd>
-          </form>
+          <button type="button" onClick={() => setSearchOpen(true)} aria-label="Search" aria-keyshortcuts="Control+K Meta+K"
+            className="group flex min-h-11 min-w-0 max-w-xl flex-1 items-center gap-3 rounded-full border border-line bg-ground px-4 text-left shadow-xs transition-all duration-150 hover:border-field focus-visible:border-brand focus-visible:ring-4 focus-visible:ring-brand/12 focus-visible:outline-none">
+            <Search className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+            <span className="min-w-0 flex-1 truncate text-muted-foreground/80">Search check-ins, people, sub-brands…</span>
+            <kbd className="hidden shrink-0 rounded-md border border-line bg-card px-1.5 py-0.5 font-sans text-xs text-muted-foreground sm:block" aria-hidden>{shortcut}</kbd>
+          </button>
 
           <div className="ml-auto flex items-center gap-2">
             <span className="hidden min-h-11 items-center gap-2 rounded-full border border-line bg-card px-4 text-sm font-medium md:inline-flex">
               <ShieldCheck className="size-4.5 text-brand" aria-hidden />{user && ROLE_LABEL[user.role]}
             </span>
             <ThemeToggle />
+            <NotificationBell />
             <Popover>
               <PopoverTrigger asChild>
                 <button type="button" aria-label="Account menu"
@@ -232,13 +239,14 @@ export function AppLayout() {
                   <p className="truncate text-sm text-muted-foreground">{user?.email}</p>
                 </div>
                 <div className="p-2">
-                  <Link to="/profile" className="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors hover:bg-ground"><UserCircle className="size-5 text-muted-foreground" aria-hidden />Profile</Link>
-                  <button onClick={logout} className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors hover:bg-tint hover:text-deep"><LogOut className="size-5 text-muted-foreground" aria-hidden />Sign out</button>
+                  <Link to="/profile" className="btn btn-ghost btn-menu"><UserCircle className="size-5 text-muted-foreground" aria-hidden />Profile</Link>
+                  <button onClick={logout} className="btn btn-ghost btn-menu hover:bg-tint hover:text-deep"><LogOut className="size-5 text-muted-foreground" aria-hidden />Sign out</button>
                 </div>
               </PopoverContent>
             </Popover>
           </div>
         </header>
+        <CommandPalette open={searchOpen} onOpenChange={setSearchOpen} pages={pages} />
         <main id="content" className="w-full min-w-0 px-(--page-pad) py-6 md:py-(--page-pad)"><div className="page-stack"><Outlet /></div></main>
       </div>
     </div>

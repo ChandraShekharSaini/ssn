@@ -2,7 +2,7 @@ import uuid
 
 from pydantic import BaseModel, Field, field_validator
 
-from app.modules.brands.schemas import _clean
+from app.modules.brands.schemas import _clean, _color, _logo
 from app.modules.users.schemas import StatusUpdate
 
 __all__ = ["SubBrandCreate", "SubBrandUpdate", "AssignmentUpdate", "SubBrandOut", "AssigneePreview", "StatusUpdate"]
@@ -12,14 +12,23 @@ class SubBrandCreate(BaseModel):
     brand_id: uuid.UUID
     name: str = Field(max_length=120)
     description: str | None = Field(default=None, max_length=2000)
+    logo_url: str | None = Field(default=None, max_length=2048)
+    logo_bg: str | None = Field(default=None, max_length=7)
     assigned_user_id: uuid.UUID
 
     _n = field_validator("name")(_clean)
+    _l = field_validator("logo_url")(_logo)
+    _b = field_validator("logo_bg")(_color)
 
 
 class SubBrandUpdate(BaseModel):
     name: str | None = Field(default=None, max_length=120)
     description: str | None = Field(default=None, max_length=2000)
+    logo_url: str | None = Field(default=None, max_length=2048)
+    logo_bg: str | None = Field(default=None, max_length=7)
+
+    _l = field_validator("logo_url")(_logo)
+    _b = field_validator("logo_bg")(_color)
 
     @field_validator("name")
     @classmethod
@@ -51,6 +60,8 @@ class SubBrandOut(BaseModel):
     id: uuid.UUID
     name: str
     description: str | None
+    logo_url: str | None = None
+    logo_bg: str | None = None
     is_active: bool
     brand: _Ref
     brand_is_active: bool
@@ -64,6 +75,8 @@ class PublicSubBrand(BaseModel):
 
     id: uuid.UUID
     name: str
+    logo_url: str | None = None
+    logo_bg: str | None = None
     brand: _Ref
 
 

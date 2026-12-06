@@ -19,22 +19,35 @@ SUPER_ADMIN = ("Mayank", "mayank@screetract.com")
 BRAND = ("SSA India", "SSA India: premium aluminium windows, doors and security solutions")
 BRAND_ADMIN = ("SSA India Admin", "admin@ssaind.com")
 
-# A sub-brand must have an assigned manager (the schema requires one), so each keeps a single
-# manager account as its owner. Everyone else on the team is a receptionist: user1..userN.
+# Per sub-brand: one sub brand admin (owns the sub-brand, required by the schema), a few managers
+# (check-ins are assigned to them in rotation) and receptionists (desk staff who log walk-ins).
+MANAGERS_PER_SUB_BRAND = 2
 RECEPTIONISTS_PER_SUB_BRAND = 4
 
 _SUB_BRANDS = [
-    ("Moon & Baker", "Engineered Elegance: premium aluminium windows and doors",
-     "manager@moonandbaker.com", "moonandbaker.com"),
-    ("Tentuff", "Stay Protected: Australian-designed security doors and windows",
-     "manager@tentuff.com", "tentuff.com"),
+    ("Moon & Baker", "Engineered Elegance: premium aluminium windows and doors", "moonandbaker.com"),
+    ("Tentuff", "Stay Protected: Australian-designed security doors and windows", "tentuff.com"),
 ]
 
-# (sub-brand name, description, manager email, [(full name, email), ...])
+# Real brand marks, taken from each brand's own website (their site icon, square, so it sits well in a circle).
+# SSA India has no public site to take one from; it keeps its initials until a logo link is set in the UI.
+SUB_BRAND_LOGOS: dict[str, str] = {
+    "Moon & Baker": "https://moonandbaker.com/wp-content/uploads/2024/01/cropped-fav_icon_MB-192x192.png",
+    "Tentuff": "https://tentuff.com/wp-content/uploads/2025/01/cropped-Shield-192x192.png",
+}
+
+
+def _team(prefix: str, label: str, count: int, domain: str, name: str) -> list[tuple[str, str]]:
+    return [(f"{name} {label} {i}", f"{prefix}{i}@{domain}") for i in range(1, count + 1)]
+
+
+# (sub-brand name, description, sub brand admin email, managers, receptionists),
+# where managers and receptionists are lists of (full name, email).
 SUB_BRANDS = [
-    (name, desc, mgr, [(f"{name} Receptionist {i}", f"user{i}@{domain}")
-                       for i in range(1, RECEPTIONISTS_PER_SUB_BRAND + 1)])
-    for name, desc, mgr, domain in _SUB_BRANDS
+    (name, desc, f"admin@{domain}",
+     _team("manager", "Manager", MANAGERS_PER_SUB_BRAND, domain, name),
+     _team("user", "Receptionist", RECEPTIONISTS_PER_SUB_BRAND, domain, name))
+    for name, desc, domain in _SUB_BRANDS
 ]
 
 

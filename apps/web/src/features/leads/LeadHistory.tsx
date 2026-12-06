@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, Download, Eye, Mail, Phone } from "lucide-react";
+import { ArrowDown, ArrowUp, Building2, CalendarClock, Check, ChevronDown, ChevronUp, ClipboardList, Copy, Download, Eye, Layers, Mail, Phone, UserCheck, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Badge, Button, Card, Dialog, EmptyState, Combobox, PageHeader, FilterChips, RowActions, FilterPopover, PanelField, Pagination, SearchField, Table, TableSkeleton, Td, Th } from "../../components/ui";
+import { Badge, Button, Card, EmptyState, Combobox, PageHeader, FilterChips, RowActions, FilterPopover, PanelField, Pagination, SearchField, Sheet, Table, useToast, TableSkeleton, Td, Th } from "../../components/ui";
 import { get } from "../../lib/api";
 import { atLeast } from "../../lib/roles";
-import { fmtDateTime, initials } from "../../lib/utils";
+import { cn, fmtDateTime, initials } from "../../lib/utils";
 import type { AdminSubBrand, Lead, Page, User } from "../../types/api";
 import { useAuth } from "../auth/AuthContext";
 
@@ -14,7 +14,7 @@ const EMPTY = { subBrand: "", manager: "", from: "", to: "" };
 
 export default function LeadHistory() {
   const { user } = useAuth();
-  const isAdmin = atLeast(user, "admin");
+  const canFilterManager = atLeast(user, "sub_brand_admin");
   const isManager = user?.role === "manager";
   const [params] = useSearchParams();
   const [q, setQ] = useState(params.get("q") ?? "");
@@ -47,15 +47,31 @@ export default function LeadHistory() {
     placeholderData: (p) => p,
   });
   const subBrands = useQuery({ queryKey: ["sub-brands", "filter"], queryFn: () => get<AdminSubBrand[]>("/sub-brands") });
-  const managers = useQuery({ queryKey: ["users", "manager"], enabled: isAdmin, queryFn: () => get<User[]>("/users", { role: "manager" }) });
+  const managers = useQuery({ queryKey: ["users", "manager"], enabled: canFilterManager, queryFn: () => get<User[]>("/users", { role: "manager" }) });
 
   const active = [search, subBrand, manager, from, to].filter(Boolean).length;
   const clear = () => { setQ(""); setSearch(""); setSubBrand(""); setManager(""); setFrom(""); setTo(""); setPage(1); };
   const exportUrl = `/api/v1/reports/leads/export?${new URLSearchParams(
     Object.entries(filters).filter(([, v]) => v) as [string, string][])}`;
+  const [exporting, setExporting] = useState(false);
+  const toast = useToast();
+  /** Fetch the file first so the button can show progress, then hand it to the browser as a download. */
+  const runExport = async () => {
+    setExporting(true);
+    try {
+      const res = await fetch(exportUrl, { credentials: "include" });
+      if (!res.ok) throw new Error("Export failed");
+      const url = URL.createObjectURL(await res.blob());
+      const a = Object.assign(document.createElement("a"), { href: url, download: "check-ins.csv" });
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      toast.success("Export ready");
+    } catch { toast.error("Couldn't export check-ins. Please try again."); }
+    finally { setExporting(false); }
+  };
   const cols = isManager ? 7 : 8;
 
-  const dateCls = "min-h-11 w-full rounded-xl border border-line bg-ground px-3 text-sm text-ink shadow-xs transition-colors hover:border-field focus:border-brand focus:bg-card focus:outline-none focus:ring-4 focus:ring-brand/12";
+  const dateCls = "min-h-11 w-full rounded-full border border-line bg-ground px-4 text-sm text-ink shadow-xs transition-colors hover:border-field focus:border-brand focus:bg-card focus:outline-none focus:ring-4 focus:ring-brand/12";
   const filterCount = [subBrand, manager, from, to].filter(Boolean).length;
   const applyFilters = () => { setSubBrand(draft.subBrand); setManager(draft.manager); setFrom(draft.from); setTo(draft.to); setPage(1); };
   const day = (v: string) => new Date(`${v}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" });
@@ -71,7 +87,7 @@ export default function LeadHistory() {
     <>
       <PageHeader title={isManager ? "My check-ins" : "Check-ins"}
         description={total === undefined ? "Search, filter and export check-ins." : `${total.toLocaleString()} ${total === 1 ? "check-in" : "check-ins"}${active ? " match your filters" : " in total"}. Search, filter and export.`}
-        action={<a href={exportUrl} className="btn btn-secondary"><Download className="size-4" />Export CSV</a>} />
+        action={<Button variant="secondary" loading={exporting} onClick={() => void runExport()}><Download className="size-4" aria-hidden />{exporting ? "Preparing…" : "Export CSV"}</Button>} />
 
       <Card className="overflow-hidden">
         <div className="border-b border-line" role="search">
@@ -83,7 +99,7 @@ export default function LeadHistory() {
                 <Combobox ariaLabel="Filter by sub-brand" size="default" className="w-full" value={draft.subBrand} onChange={(v) => setDraft((d) => ({ ...d, subBrand: v }))} allLabel="All sub-brands"
                   options={subBrands.data?.map((x) => ({ value: x.id, label: x.name, group: x.brand.name, display: `${x.name} · ${x.brand.name}` })) ?? []} />
               </PanelField>
-              {isAdmin && (
+              {canFilterManager && (
                 <PanelField label="Manager">
                   <Combobox ariaLabel="Filter by manager" size="default" className="w-full" value={draft.manager} onChange={(v) => setDraft((d) => ({ ...d, manager: v }))} allLabel="All managers"
                     options={managers.data?.map((u) => ({ value: u.id, label: u.full_name })) ?? []} />
@@ -98,7 +114,7 @@ export default function LeadHistory() {
           <FilterChips chips={chips} onClear={clear} />
         </div>
 
-        <Table label="Check-ins" min="64rem">
+        <Table label="Check-ins" min="64rem" busy={leads.isFetching && !leads.isLoading}>
           <thead><tr>
             <Th>Visitor</Th>
             <Th>Phone</Th>
@@ -131,7 +147,7 @@ export default function LeadHistory() {
                     <Td className="tabular-nums">{l.phone}</Td>
                     <Td><p className="font-medium">{l.sub_brand.name}</p><p className="text-xs text-muted-foreground">{l.brand.name}</p></Td>
                     <Td ><span className="inline-flex items-center gap-2">
-                      <span className="grid size-6 place-items-center rounded-full bg-ground font-display text-[0.6875rem] font-bold text-muted-foreground ring-1 ring-line ring-inset">{initials(l.assigned_manager.full_name)}</span>
+                      <span className="grid size-6 place-items-center rounded-full bg-ground font-display text-xs font-bold text-muted-foreground ring-1 ring-line ring-inset">{initials(l.assigned_manager.full_name)}</span>
                       {l.assigned_manager.full_name}</span></Td>
                     {!isManager && <Td >{l.registered_by?.full_name ?? <Badge>Public form</Badge>}</Td>}
                     <Td ><span className="rounded-ctl bg-ground px-2 py-1 text-xs font-semibold tracking-wide text-muted-foreground tabular-nums ring-1 ring-line ring-inset">{l.id.slice(0, 8).toUpperCase()}</span></Td>
@@ -153,32 +169,100 @@ export default function LeadHistory() {
         <Pagination page={page} pageSize={PAGE_SIZE} total={leads.data?.total ?? 0} onPage={setPage} />
       </Card>
 
-      <Dialog open={!!selected} onClose={() => setSelected(null)} title="Check-in details" description={selected ? `Reference ${selected.id.slice(0, 8).toUpperCase()}` : undefined}>
-        {selected && (
-          <div className="space-y-5">
-            <div className="flex items-center gap-3">
-              {selected.has_photo
-                ? <img src={`/api/v1/leads/${selected.id}/photo`} alt={`Photo of ${selected.full_name}`} className="size-16 rounded-full object-cover" />
-                : <span className="grid size-12 place-items-center rounded-full bg-tint font-display font-bold text-deep">{initials(selected.full_name)}</span>}
-              <div><p className="text-lg font-semibold">{selected.full_name}</p><p className="text-sm text-muted-foreground">{fmtDateTime(selected.created_at)}</p></div>
-            </div>
-            <dl className="divide-y rounded-xl border text-sm">
-              <D k="Email"><a className="inline-flex items-center gap-2 text-primary hover:underline" href={`mailto:${selected.email}`}><Mail className="size-3.5" />{selected.email}</a></D>
-              <D k="Phone"><a className="inline-flex items-center gap-2 text-primary hover:underline" href={`tel:${selected.phone}`}><Phone className="size-3.5" />{selected.phone}</a></D>
-              <D k="Reason for visit">{selected.reason || "—"}</D>
-              <D k="Brand">{selected.brand.name}</D>
-              <D k="Sub-brand">{selected.sub_brand.name}</D>
-              <D k="Assigned to">{selected.assigned_manager.full_name}</D>
-              <D k="Registered by">{selected.registered_by?.full_name ?? "Public form"}</D>
-            </dl>
-            <p className="text-xs text-muted-foreground">Assignment is fixed at check-in and doesn't change if the sub-brand is reassigned later.</p>
-          </div>
-        )}
-      </Dialog>
+      <LeadSheet lead={selected} items={leads.data?.items ?? []} onSelect={setSelected} onClose={() => setSelected(null)} />
     </>
   );
 }
 
-const D = ({ k, children }: { k: string; children: React.ReactNode }) =>
-  <div className="flex items-center justify-between gap-4 px-4 py-3"><dt className="text-muted-foreground">{k}</dt><dd className="font-medium">{children}</dd></div>;
+/** Check-in details in a right-hand side panel, with previous/next to step through the current page. */
+function LeadSheet({ lead, items, onSelect, onClose }:
+  { lead: Lead | null; items: Lead[]; onSelect(l: Lead): void; onClose(): void }) {
+  // Keep the last lead mounted while the panel slides out, so the content doesn't vanish mid-animation.
+  const [last, setLast] = useState<Lead | null>(null);
+  if (lead && lead !== last) setLast(lead);
+  const l = lead ?? last;
+  const i = l ? items.findIndex((x) => x.id === l.id) : -1;
+  const ref = l?.id.slice(0, 8).toUpperCase() ?? "";
+  const [copied, setCopied] = useState(false);
+  const copy = () => { void navigator.clipboard?.writeText(l!.id); setCopied(true); setTimeout(() => setCopied(false), 1500); };
+  const step = (n: number) => { const t = items[i + n]; if (t) onSelect(t); };
 
+  useEffect(() => {
+    if (!lead) return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement).closest("input,textarea,select,[role=combobox]")) return;
+      if (e.key === "ArrowDown" || e.key === "j") step(1);
+      if (e.key === "ArrowUp" || e.key === "k") step(-1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  return (
+    <Sheet open={!!lead} onClose={onClose} title="Check-in details" description={l ? `Reference ${ref}` : undefined}
+      header={l && (
+        <div className="flex items-center gap-1">
+          <span className="text-sm font-semibold text-muted-foreground">Check-in details</span>
+          {i >= 0 && <span className="ml-2 text-xs text-muted-foreground tabular-nums">{i + 1} of {items.length}</span>}
+        </div>
+      )}
+      footer={l && (
+        <div className="flex flex-wrap items-center gap-2">
+          <a href={`tel:${l.phone}`} className="btn btn-primary flex-1"><Phone className="size-4" />Call</a>
+          <a href={`mailto:${l.email}`} className="btn btn-secondary flex-1"><Mail className="size-4" />Email</a>
+          <button type="button" disabled={i <= 0} onClick={() => step(-1)} aria-label="Previous check-in" className="btn btn-secondary size-11 min-h-0 p-0"><ChevronUp className="size-4" /></button>
+          <button type="button" disabled={i < 0 || i >= items.length - 1} onClick={() => step(1)} aria-label="Next check-in" className="btn btn-secondary size-11 min-h-0 p-0"><ChevronDown className="size-4" /></button>
+        </div>
+      )}>
+      {l && (
+        <div className="space-y-6">
+          <div className="flex items-center gap-4">
+            {l.has_photo
+              ? <img src={`/api/v1/leads/${l.id}/photo`} alt={`Photo of ${l.full_name}`} className="size-20 shrink-0 rounded-2xl object-cover ring-1 ring-line" />
+              : <span className="grid size-20 shrink-0 place-items-center rounded-2xl bg-tint font-display text-2xl font-extrabold text-deep">{initials(l.full_name)}</span>}
+            <div className="min-w-0">
+              <h2 className="break-words text-xl">{l.full_name}</h2>
+              <p className="mt-0.5 flex items-center gap-1.5 text-sm text-muted-foreground"><CalendarClock className="size-4 shrink-0" aria-hidden />{fmtDateTime(l.created_at)}</p>
+              <button type="button" onClick={copy} title="Copy full reference"
+                className="mt-2 inline-flex cursor-pointer items-center gap-1.5 rounded-ctl bg-ground px-2 py-1 text-xs font-semibold tracking-wide text-muted-foreground tabular-nums ring-1 ring-line transition-colors ring-inset hover:text-ink">
+                {ref}{copied ? <Check className="size-3.5 text-success" aria-label="Copied" /> : <Copy className="size-3.5" aria-hidden />}
+              </button>
+            </div>
+          </div>
+
+          <Section title="Contact">
+            <D k="Email" icon={Mail}><a className="link break-all" href={`mailto:${l.email}`}>{l.email}</a></D>
+            <D k="Phone" icon={Phone}><a className="link tabular-nums" href={`tel:${l.phone}`}>{l.phone}</a></D>
+          </Section>
+
+          <Section title="Visit">
+            <div className="px-4 py-3"><p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Reason for visit</p>
+              <p className={cn("mt-1 text-sm", !l.reason && "text-muted-foreground")}>{l.reason || "No reason given."}</p></div>
+          </Section>
+
+          <Section title="Routing">
+            <D k="Brand" icon={Building2}>{l.brand.name}</D>
+            <D k="Sub-brand" icon={Layers}>{l.sub_brand.name}</D>
+            <D k="Assigned to" icon={UserCheck}>{l.assigned_manager.full_name}</D>
+            <D k="Registered by" icon={ClipboardList}>{l.registered_by?.full_name ?? <Badge>Public form</Badge>}</D>
+          </Section>
+
+          <p className="text-xs text-muted-foreground">Assignment is fixed at check-in and doesn't change if the sub-brand is reassigned later.</p>
+        </div>
+      )}
+    </Sheet>
+  );
+}
+
+const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
+  <section aria-label={title}>
+    <h3 className="mb-2 text-xs font-semibold tracking-[0.08em] text-field uppercase">{title}</h3>
+    <dl className="divide-y divide-line rounded-xl border border-line bg-card text-sm">{children}</dl>
+  </section>
+);
+
+const D = ({ k, icon: Icon, children }: { k: string; icon: LucideIcon; children: React.ReactNode }) =>
+  <div className="flex items-center justify-between gap-4 px-4 py-3">
+    <dt className="flex items-center gap-2 text-muted-foreground"><Icon className="size-4 shrink-0" aria-hidden />{k}</dt>
+    <dd className="min-w-0 text-right font-medium">{children}</dd>
+  </div>;
