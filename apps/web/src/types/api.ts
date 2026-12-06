@@ -33,6 +33,8 @@ export interface Dashboard {
 export interface AuditLog {
   id: string; user_name: string | null; action: string; entity_type: string;
   entity_id: string | null; metadata: Record<string, unknown>; created_at: string;
+  /** Plain-language fields filled in by the API. */
+  label: string; tone: "neutral" | "info" | "success" | "danger"; description: string; entity_label: string; entity_name: string | null;
 }
 
 export type SearchKind = "check_in" | "sub_brand" | "brand" | "person";

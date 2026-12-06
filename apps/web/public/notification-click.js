@@ -28,7 +28,7 @@ self.addEventListener("push", (event) => {
     self.registration.showNotification(data.title || "New check-in", {
       body: data.body || "",
       icon: "/pwa-192x192.png",
-      badge: "/pwa-192x192.png",
+      badge: "/pwa-monochrome-512x512.png",
       tag: data.tag || "check-in",
       renotify: true,
       data: { url },

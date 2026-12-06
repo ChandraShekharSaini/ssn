@@ -86,7 +86,7 @@ export async function showAppNotification(
   const { url, ...rest } = options ?? {};
   const payload: NotificationOptions = {
     icon: "/pwa-192x192.png",
-    badge: "/pwa-192x192.png",
+    badge: "/pwa-monochrome-512x512.png",
     lang: "en",
     ...rest,
     data: { ...(typeof rest.data === "object" && rest.data ? rest.data : {}), url: url ?? "/" },

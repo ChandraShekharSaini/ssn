@@ -11,6 +11,7 @@ from app.common.pagination import Page
 from app.common.responses import ApiResponse
 from app.core.access import brand_scope
 from app.core.permissions import AdminUser, Db
+from app.modules.audit.describe import describe, load_names
 from app.modules.audit.models import AuditLog
 from app.modules.users.models import Role, User
 
@@ -24,6 +25,11 @@ class AuditOut(BaseModel):
     entity_type: str
     entity_id: uuid.UUID | None
     metadata: dict[str, Any]
+    label: str  # plain-language action, e.g. "Brand updated"
+    tone: str  # neutral | info | success | danger
+    description: str  # one sentence: what happened
+    entity_label: str  # "Brand", "Sub-brand", "User", "Check-in"
+    entity_name: str | None
     created_at: datetime
 
 
@@ -44,6 +50,9 @@ def list_logs(actor: AdminUser, db: Db, page: int = Query(1, ge=1), page_size: i
         q = q.where(AuditLog.entity_type == entity_type)
     total = db.scalar(select(func.count()).select_from(q.order_by(None).subquery())) or 0
     rows = db.execute(q.order_by(AuditLog.created_at.desc()).limit(page_size).offset((page - 1) * page_size))
-    items = [AuditOut(id=a.id, user_name=n, action=a.action, entity_type=a.entity_type,
-                      entity_id=a.entity_id, metadata=a.meta, created_at=a.created_at) for a, n in rows]
+    rows = list(rows)
+    names = load_names(db, [(a.entity_type, a.entity_id, a.meta) for a, _ in rows])
+    items = [AuditOut(id=a.id, user_name=n, action=a.action, entity_type=a.entity_type, entity_id=a.entity_id, metadata=a.meta,
+                      created_at=a.created_at, **describe(a.action, a.entity_type, a.entity_id, a.user_id, a.meta, names))
+             for a, n in rows]
     return ApiResponse(data=Page(items=items, total=total, page=page, page_size=page_size))

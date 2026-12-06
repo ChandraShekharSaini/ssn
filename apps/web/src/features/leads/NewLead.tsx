@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Camera, Check, CheckCircle2, CircleAlert, Copy, Mail, Phone, ShieldCheck, User, UserRound } from "lucide-react";
+import { Check, CheckCircle2, CircleAlert, Copy, Mail, Phone, ShieldCheck, User, UserRound } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
@@ -23,7 +23,7 @@ const empty: Form = { full_name: "", email: "", phone: "", sub_brand_id: "", rea
 export default function NewLead() {
   const toast = useToast();
   const [created, setCreated] = useState<Lead | null>(null);
-  const [formError, setFormError] = useState(""); const [uploading, setUploading] = useState(false); const [showPhoto, setShowPhoto] = useState(false);
+  const [formError, setFormError] = useState(""); const [uploading, setUploading] = useState(false);
   // One key per submission attempt: retries/double-clicks reuse it, a new lead gets a fresh one.
   const idemKey = useRef(crypto.randomUUID());
 
@@ -48,7 +48,7 @@ export default function NewLead() {
 
   const another = () => {
     idemKey.current = crypto.randomUUID();
-    reset(empty); setCreated(null); setFormError(""); setShowPhoto(false);
+    reset(empty); setCreated(null); setFormError("");
     setTimeout(() => window.scrollTo({ top: 0 }), 0);
   };
 
@@ -97,14 +97,10 @@ export default function NewLead() {
             <Input large icon={User} label="Full name" placeholder="e.g. Rahul Patel" autoComplete="name" error={errors.full_name?.message} {...register("full_name")} />
             <Input large icon={Phone} label="Phone number" type="tel" inputMode="tel" placeholder="+91 98765 43210" autoComplete="tel" error={errors.phone?.message} {...register("phone")} />
             <Input large icon={Mail} label="Email address" type="email" inputMode="email" placeholder="name@example.com" autoComplete="email" error={errors.email?.message} {...register("email")} />
-            {showPhoto ? (
-              <Controller control={control} name="photo_id" render={({ field }) => (
-                <PhotoUpload label="Photo" hint="Helps the team recognise you at reception." onChange={field.onChange} onBusyChange={setUploading}
-                  upload={async (blob) => (await api.post<{ data: { photo_id: string } }>("/public/photos", blob, { headers: { "Content-Type": blob.type } })).data.data.photo_id} />
-              )} />
-            ) : (
-              <button type="button" onClick={() => setShowPhoto(true)} className="btn btn-ghost -ml-2 self-start"><Camera className="size-4" aria-hidden />Add a photo (optional)</button>
-            )}
+            <Controller control={control} name="photo_id" render={({ field }) => (
+              <PhotoUpload label="Photo" hint="Helps the team recognise you at reception." onChange={field.onChange} onBusyChange={setUploading}
+                upload={async (blob) => (await api.post<{ data: { photo_id: string } }>("/public/photos", blob, { headers: { "Content-Type": blob.type } })).data.data.photo_id} />
+            )} />
           </Step>
 
           <Step n={3} title="Why are you visiting?">

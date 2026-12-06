@@ -5,7 +5,7 @@ import { get } from "../../lib/api";
 import { fmtDateTime } from "../../lib/utils";
 import type { AuditLog, Page } from "../../types/api";
 
-const ENTITIES = ["user", "brand", "sub_brand", "lead"];
+const ENTITIES = [{ value: "user", label: "Users and sign-ins" }, { value: "brand", label: "Brands" }, { value: "sub_brand", label: "Sub-brands" }, { value: "lead", label: "Check-ins" }];
 
 export default function AuditLogs() {
   const [page, setPage] = useState(1);
@@ -20,19 +20,21 @@ export default function AuditLogs() {
       <Card>
         <div className="border-b p-4">
           <Combobox ariaLabel="Filter by entity" value={entity} onChange={(v) => { setEntity(v); setPage(1); }} allLabel="All activity"
-            options={ENTITIES.map((e) => ({ value: e, label: e.replace("_", "-") }))} />
+            options={ENTITIES} />
         </div>
-        <Table label="Audit logs" min="48rem" busy={logs.isFetching && !logs.isLoading}>
-          <thead><tr><Th>When</Th><Th>Actor</Th><Th>Action</Th><Th>Entity</Th><Th>Details</Th></tr></thead>
-          {logs.isLoading ? <TableSkeleton cols={5} /> : (
+        <Table label="Audit logs" min="56rem" busy={logs.isFetching && !logs.isLoading}>
+          <thead><tr><Th>When</Th><Th>Who</Th><Th>What happened</Th><Th>Item</Th></tr></thead>
+          {logs.isLoading ? <TableSkeleton cols={4} /> : (
             <tbody>
               {logs.data?.items.map((l) => (
                 <tr key={l.id}>
-                  <Td className="whitespace-nowrap text-muted-foreground">{fmtDateTime(l.created_at)}</Td>
-                  <Td>{l.user_name ?? <span className="text-muted-foreground">Public form</span>}</Td>
-                  <Td><Badge tone="info"><span className="tabular-nums">{l.action}</span></Badge></Td>
-                  <Td className="text-muted-foreground">{l.entity_type}{l.entity_id && <span className="ml-1 tabular-nums text-xs">{l.entity_id.slice(0, 8)}</span>}</Td>
-                  <Td className="max-w-xs truncate tabular-nums text-xs text-muted-foreground" title={JSON.stringify(l.metadata)}>{Object.keys(l.metadata).length ? JSON.stringify(l.metadata) : "-"}</Td>
+                  <Td className="whitespace-nowrap"><time dateTime={l.created_at} className="block font-medium tabular-nums">{fmtDateTime(l.created_at)}</time></Td>
+                  <Td>{l.user_name ?? <span className="text-muted-foreground">Visitor (public form)</span>}</Td>
+                  <Td className="min-w-80 whitespace-normal"><div className="flex flex-wrap items-center gap-x-3 gap-y-1" title={`${l.action}${Object.keys(l.metadata).length ? ` ${JSON.stringify(l.metadata)}` : ""}`}>
+                    <Badge tone={l.tone}><span className="whitespace-nowrap">{l.label}</span></Badge>
+                    <span className="text-sm text-muted-foreground">{l.description}</span></div></Td>
+                  <Td><p className="font-medium">{l.entity_name ?? l.entity_label}</p>
+                    <p className="text-xs text-muted-foreground">{l.entity_name ? l.entity_label : l.entity_id ? `Ref ${l.entity_id.slice(0, 8).toUpperCase()}` : ""}</p></Td>
                 </tr>
               ))}
             </tbody>

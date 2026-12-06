@@ -7,7 +7,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://check-in-api-sage.vercel.app/api/:path*"
+      "destination": "https://ssa-checkinapi.vercel.app/api/:path*"
     },
     {
       "source": "/(.*)",
