@@ -170,7 +170,7 @@ def seed_repeat_visitors(db, sub_ids: dict[str, object], receptionists: dict[str
                     db, actor,
                     LeadCreate(full_name=this_name, email=this_email, phone=this_phone,
                                reason=rng.choice(REASONS.get(name, GENERIC_REASONS)), sub_brand_id=sub_id),
-                    f"seed-demo-repeat-{slug}-{v:02d}-{k}", dedupe=False)[:2]
+                    f"seed-demo-repeat-{slug}-{v:02d}-{k}", dedupe=False, notify=False)[:2]
                 if created:
                     db.execute(update(Lead).where(Lead.id == lead.id).values(created_at=when))
                     db.commit()
@@ -183,7 +183,7 @@ def seed_repeat_visitors(db, sub_ids: dict[str, object], receptionists: dict[str
                     lead, created, _ = leads.create_checkin(
                         db, None,
                         LeadCreate(full_name=person, email=email, phone=phone, reason=rng.choice(REASONS.get(name, GENERIC_REASONS)), sub_brand_id=sub_id),
-                        f"seed-demo-repeat-{slug}-sameday-{k}", dedupe=False)
+                        f"seed-demo-repeat-{slug}-sameday-{k}", dedupe=False, notify=False)
                     if created:
                         db.execute(update(Lead).where(Lead.id == lead.id).values(created_at=when.astimezone(UTC)))
                         db.commit()
@@ -240,7 +240,7 @@ def seed_demo_leads(
             lead, created = leads.create(
                 db, actor,
                 LeadCreate(full_name=person, email=email, phone=phone, reason=reason, sub_brand_id=sub_id),
-                f"seed-demo-{slug}-{i:04d}",
+                f"seed-demo-{slug}-{i:04d}", notify=False,
             )
             if created:
                 db.execute(update(Lead).where(Lead.id == lead.id).values(created_at=when))
@@ -309,7 +309,7 @@ def seed() -> None:
         for i, (name, email, phone, sb_name, reason) in enumerate(SEED_LEADS):
             leads.create(db, None, LeadCreate(
                 full_name=name, email=email, phone=phone, reason=reason, sub_brand_id=ids[sb_name]),
-                f"seed-lead-{i:04d}")
+                f"seed-lead-{i:04d}", notify=False)
 
         seed_demo_leads(db, ids, {
             name: [by_email[e] for _, e in recs] for name, _d, _a, _m, recs in SUB_BRANDS})

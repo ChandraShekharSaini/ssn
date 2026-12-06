@@ -24,7 +24,9 @@ self.addEventListener("push", (event) => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch (e) { data = { title: "SSA India Check-ins", body: event.data ? event.data.text() : "" }; }
   const url = typeof data.url === "string" && data.url.startsWith("/") ? data.url : "/check-ins";
-  event.waitUntil(
+  const refreshOpenWindows = clients.matchAll({ type: "window", includeUncontrolled: true })
+    .then((all) => all.forEach((c) => c.postMessage({ type: "push-received" })));
+  event.waitUntil(Promise.all([refreshOpenWindows,
     self.registration.showNotification(data.title || "New check-in", {
       body: data.body || "",
       icon: "/pwa-192x192.png",
@@ -32,6 +34,6 @@ self.addEventListener("push", (event) => {
       tag: data.tag || "check-in",
       renotify: true,
       data: { url },
-    }),
+    })]),
   );
 });

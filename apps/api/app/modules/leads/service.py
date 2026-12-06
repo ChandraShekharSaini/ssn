@@ -46,15 +46,16 @@ def _lock(db: Session, model, pk: uuid.UUID, *, write: bool = False):
     )
 
 
-def create(db: Session, actor: User | None, data: LeadCreate, idempotency_key: str) -> tuple[Lead, bool]:
+def create(db: Session, actor: User | None, data: LeadCreate, idempotency_key: str, *, notify: bool = True) -> tuple[Lead, bool]:
     """Returns (lead, created). created=False means an earlier identical request was replayed."""
-    lead, created, _ = create_checkin(db, actor, data, idempotency_key)
+    lead, created, _ = create_checkin(db, actor, data, idempotency_key, notify=notify)
     return lead, created
 
 
 def create_checkin(db: Session, actor: User | None, data: LeadCreate, idempotency_key: str,
-                   *, dedupe: bool = True) -> tuple[Lead, bool, bool]:
-    """Returns (lead, created, duplicate). duplicate=True: the same person checked in to this sub-brand
+                   *, dedupe: bool = True, notify: bool = True) -> tuple[Lead, bool, bool]:
+    """Returns (lead, created, duplicate). `notify=False` is for seed/import scripts: demo data must never alert
+    real people or push to real devices. duplicate=True: the same person checked in to this sub-brand
     moments ago, so that earlier check-in is returned and nobody is notified a second time."""
     req_hash = _request_hash(data)
 
@@ -107,7 +108,8 @@ def create_checkin(db: Session, actor: User | None, data: LeadCreate, idempotenc
     db.commit()
     db.refresh(lead)
     try:  # best effort: telling the team must never fail a visitor's check-in
-        notifications.notify_check_in(db, lead, repeat_count=repeat_info(db, [lead]).get(lead.id, (0, None))[0])
+        if notify:
+            notifications.notify_check_in(db, lead, repeat_count=repeat_info(db, [lead]).get(lead.id, (0, None))[0])
     except Exception:  # noqa: BLE001
         db.rollback()
         logging.getLogger(__name__).exception("Check-in notifications failed")

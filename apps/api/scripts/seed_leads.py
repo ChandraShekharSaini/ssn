@@ -59,7 +59,7 @@ def main() -> None:
                 lead, created = leads.create(
                     db, actor,
                     LeadCreate(full_name=person, email=email, phone=phone, reason=reason, sub_brand_id=sb.id),
-                    f"demo-{slug}-{i:04d}",
+                    f"demo-{slug}-{i:04d}", notify=False,
                 )
                 if created:
                     db.execute(update(Lead).where(Lead.id == lead.id).values(created_at=when))

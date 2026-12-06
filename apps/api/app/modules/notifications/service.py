@@ -8,7 +8,7 @@ that opted in to web push also get a push. Push is best effort: a failure never 
 import json
 import logging
 import uuid
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from datetime import UTC, datetime
 from urllib.parse import urlsplit
 
@@ -75,10 +75,18 @@ def _push_all(db: Session, rows: list[Notification]) -> None:
         return
     by_user = {r.user_id: r for r in rows}
     gone: list[uuid.UUID] = []
-    with ThreadPoolExecutor(max_workers=min(8, len(subs))) as pool:
-        for sub, dead in zip(subs, pool.map(lambda s: _send(s, by_user[s.user_id]), subs), strict=True):
-            if dead:
-                gone.append(sub.id)
+    # Bounded: a slow push service must not hold the visitor's check-in response (serverless time limit).
+    pool = ThreadPoolExecutor(max_workers=min(8, len(subs)))
+    try:
+        futures = {pool.submit(_send, s, by_user[s.user_id]): s for s in subs}
+        done, late = wait(futures, timeout=6)
+        for f in done:
+            if f.result():
+                gone.append(futures[f].id)
+        if late:
+            log.warning("%d push deliveries still pending after 6s; not waiting", len(late))
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
     if gone:
         db.execute(delete(PushSubscription).where(PushSubscription.id.in_(gone)))
         db.commit()

@@ -336,11 +336,14 @@
 .table-scroll tbody tr:last-child > td { border-bottom: 0; }
 .table-scroll tbody tr:hover > td { background: color-mix(in oklab, var(--tint) 45%, var(--card)); }
 .table-scroll tbody tr:focus-visible > td { background: color-mix(in oklab, var(--tint) 45%, var(--card)); }
-.table-sticky tr > :first-child { position: sticky; left: 0; z-index: 1; }
-.table-sticky tbody tr > :first-child { background: var(--card); }
-.table-sticky thead tr > :first-child { z-index: 2; }
-.table-sticky tbody tr:hover > :first-child, .table-sticky tbody tr:focus-visible > :first-child { background: color-mix(in oklab, var(--tint) 45%, var(--card)); }
-.table-sticky[data-scrolled] tr > :first-child { box-shadow: 10px 0 8px -8px rgb(0 0 0 / 0.2); }
+/* The first column only stays pinned from tablet width up; on phones the whole table scrolls sideways freely. */
+@media (min-width: 768px) {
+  .table-sticky tr > :first-child { position: sticky; left: 0; z-index: 1; }
+  .table-sticky tbody tr > :first-child { background: var(--card); }
+  .table-sticky thead tr > :first-child { z-index: 2; }
+  .table-sticky tbody tr:hover > :first-child, .table-sticky tbody tr:focus-visible > :first-child { background: color-mix(in oklab, var(--tint) 45%, var(--card)); }
+  .table-sticky[data-scrolled] tr > :first-child { box-shadow: 10px 0 8px -8px rgb(0 0 0 / 0.2); }
+}
 .table-scroll tbody tr:focus-visible { outline: none; }
 .table-scroll tbody tr:focus-visible > :first-child { box-shadow: inset 3px 0 0 var(--brand); }
 

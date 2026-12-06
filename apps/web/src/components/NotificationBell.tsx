@@ -1,10 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, BellOff, BellRing, CheckCheck, ClipboardCheck, Settings2 } from "lucide-react";
+import { useAuth } from "../features/auth/AuthContext";
+import { useCheckInAlerts } from "../lib/check-in-alerts";
+import { currentSubscription, enablePush, pushSupported } from "../lib/push";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, get } from "../lib/api";
 import { cn, dayBucket, timeAgo } from "../lib/utils";
-import { Popover, PopoverContent, PopoverTrigger } from "./ui";
+import { Popover, PopoverContent, PopoverTrigger, useToast } from "./ui";
 
 type Item = { id: string; kind: string; title: string; body: string; url: string; read_at: string | null; created_at: string };
 type Feed = { items: Item[]; unread: number };
@@ -23,7 +26,7 @@ export function NotificationBell() {
   const [tab, setTab] = useState<Tab>("all");
   const feed = useQuery({
     queryKey: ["notifications"], queryFn: () => get<Feed>("/notifications"),
-    refetchInterval: 30_000, refetchOnWindowFocus: true, retry: false,
+    refetchInterval: 15_000, refetchOnWindowFocus: true, retry: false,
   });
   const read = useMutation({
     mutationFn: (body: { ids?: string[]; all?: boolean }) => api.post("/notifications/read", body),
@@ -31,6 +34,26 @@ export function NotificationBell() {
   });
   const items = feed.data?.items ?? [];
   const unread = feed.data?.unread ?? 0;
+
+  // New check-in while the app is open: toast now, OS notification if the tab is in the background.
+  const toast = useToast();
+  const { refetch } = feed;
+  useCheckInAlerts(feed.data?.items, { refetch: () => void refetch(), onNew: (a) => toast.success(`${a.title}. ${a.body}`) });
+
+  // Nudge people who get check-in alerts to turn on device alerts (only if this device isn't set up yet).
+  const { user } = useAuth();
+  const getsAlerts = !!user && ["admin", "sub_brand_admin", "manager"].includes(user.role);
+  const sub = useQuery({ queryKey: ["push-subscription"], enabled: open && getsAlerts && pushSupported(), queryFn: async () => !!(await currentSubscription()) });
+  const [enabling, setEnabling] = useState(false);
+  const denied = typeof Notification !== "undefined" && Notification.permission === "denied";
+  const turnOn = async () => {
+    setEnabling(true);
+    try {
+      const r = await enablePush();
+      if (r === "granted") toast.success("Alerts are on for this device"); else if (r === "denied") toast.error("Notifications are blocked in your browser settings."); else toast.error("Device alerts aren't available on this server yet. The bell still updates.");
+      await qc.invalidateQueries({ queryKey: ["push-subscription"] });
+    } catch (e) { toast.error((e as Error).message || "Couldn't turn on alerts"); } finally { setEnabling(false); }
+  };
 
   // Show the count on the installed app's icon and in the tab title.
   useEffect(() => {
@@ -130,6 +153,13 @@ export function NotificationBell() {
           ))}
         </div>
 
+        {getsAlerts && pushSupported() && sub.data === false && (
+          <div className="flex items-center gap-3 border-t border-line bg-tint px-4 py-3">
+            <BellRing className="size-5 shrink-0 text-brand" aria-hidden />
+            <p className="min-w-0 flex-1 text-sm text-deep">{denied ? "Alerts are blocked in your browser settings." : "Get an alert on this device the moment a visitor checks in."}</p>
+            {!denied && <button type="button" onClick={() => void turnOn()} disabled={enabling} className="btn btn-primary btn-sm shrink-0">{enabling ? "Turning on…" : "Turn on"}</button>}
+          </div>
+        )}
         <div className="flex items-center justify-between border-t border-line bg-ground px-4 py-2.5">
           <button type="button" onClick={() => goTo("/check-ins")} className="min-h-9 text-sm font-medium text-brand hover:underline">View all check-ins</button>
           <button type="button" onClick={() => goTo("/profile")} className="inline-flex min-h-9 items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-ink">

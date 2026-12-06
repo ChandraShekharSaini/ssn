@@ -5,6 +5,9 @@ import { MemoryRouter, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { dayBucket, timeAgo } from "../lib/utils";
 import { NotificationBell } from "./NotificationBell";
+import { ToastProvider } from "./ui";
+
+vi.mock("../features/auth/AuthContext", () => ({ useAuth: () => ({ user: { id: "u1", role: "admin", full_name: "Brand Admin" } }) }));
 
 const get = vi.fn();
 const post = vi.fn();
@@ -23,7 +26,7 @@ const feed = {
 function Where() { return <p data-testid="where">{useLocation().pathname}</p>; }
 function setup() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(<QueryClientProvider client={qc}><MemoryRouter><NotificationBell /><Where /></MemoryRouter></QueryClientProvider>);
+  render(<QueryClientProvider client={qc}><ToastProvider><MemoryRouter><NotificationBell /><Where /></MemoryRouter></ToastProvider></QueryClientProvider>);
   return userEvent.setup();
 }
 
