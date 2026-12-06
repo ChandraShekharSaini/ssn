@@ -10,7 +10,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from sqlalchemy import select, text
+from sqlalchemy import text
 
 from app.core.database import SessionLocal
 from app.core.security import hash_password
@@ -21,21 +21,16 @@ from app.modules.sub_brands.schemas import SubBrandCreate
 from app.modules.users import service as users
 from app.modules.users.models import Role, User
 from app.modules.users.schemas import UserCreate
-
-PASSWORD = os.environ.get("REBUILD_PASSWORD") or "Demo@1234"
-SUPER_ADMIN_PASSWORD = os.environ.get("SUPER_ADMIN_PASSWORD") or "Admin@1234"
-
-SUPER_ADMIN = ("Mayank", "mayank@screetract.com")
-BRAND = ("SSA India", "SSA India: premium aluminium windows, doors and security solutions")
-BRAND_ADMIN = ("SSA India Admin", "admin@ssaind.com")
-
-# (sub-brand name, description, manager email, receptionist email)
-SUB_BRANDS = [
-    ("Moon & Baker", "Engineered Elegance: premium aluminium windows and doors",
-     "manager@moonandbaker.com", "user@moonandbaker.com"),
-    ("Tentuff", "Stay Protected: Australian-designed security doors and windows",
-     "manager@tentuff.com", "user@tentuff.com"),
-]
+from app.seed_accounts import (
+    BRAND,
+    BRAND_ADMIN,
+    PASSWORD,
+    PLACEHOLDER_PASSWORD,
+    SUB_BRANDS,
+    SUPER_ADMIN,
+    SUPER_ADMIN_PASSWORD,
+    set_password,
+)
 
 TABLES = [
     "lead_photos", "idempotency_keys", "leads", "audit_logs",
@@ -65,22 +60,26 @@ def main() -> None:
 
         ba_name, ba_email = BRAND_ADMIN
         brand_admin = users.create(db, super_admin, UserCreate(
-            full_name=ba_name, email=ba_email, password=PASSWORD, role=Role.admin, brand_ids=[brand.id]))
+            full_name=ba_name, email=ba_email, password=PLACEHOLDER_PASSWORD, role=Role.admin, brand_ids=[brand.id]))
+        set_password(db, brand_admin, PASSWORD)
         print(f"  admin         {ba_email}")
 
-        for sb_name, sb_desc, mgr_email, rc_email in SUB_BRANDS:
+        for sb_name, sb_desc, mgr_email, receptionists in SUB_BRANDS:
             manager = users.create(db, brand_admin, UserCreate(
                 full_name=f"{sb_name} Manager", email=mgr_email,
-                password=PASSWORD, role=Role.manager, brand_id=brand.id))
+                password=PLACEHOLDER_PASSWORD, role=Role.manager, brand_id=brand.id))
+            set_password(db, manager, PASSWORD)
             print(f"  manager       {mgr_email}")
 
             sb = sub_brands.create(db, brand_admin, SubBrandCreate(
                 brand_id=brand.id, name=sb_name, description=sb_desc, assigned_user_id=manager.id))
 
-            users.create(db, manager, UserCreate(
-                full_name=f"{sb_name} Receptionist", email=rc_email,
-                password=PASSWORD, role=Role.receptionist, sub_brand_id=sb.id))
-            print(f"  receptionist  {rc_email}")
+            for rc_name, rc_email in receptionists:
+                receptionist = users.create(db, manager, UserCreate(
+                    full_name=rc_name, email=rc_email,
+                    password=PLACEHOLDER_PASSWORD, role=Role.receptionist, sub_brand_id=sb.id))
+                set_password(db, receptionist, PASSWORD)
+                print(f"  receptionist  {rc_email}")
 
         print(f"\nDone. Super admin password: {SUPER_ADMIN_PASSWORD}; all other accounts: {PASSWORD}")
 

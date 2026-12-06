@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, Plus } from "lucide-react";
+import { Eye, Pencil, Plus, Power } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Badge, Button, Card, EmptyState, PageHeader, StatusBadge, Switch, Table, TableSkeleton, Td, Th, useToast } from "../../components/ui";
+import { Badge, Button, Card, EmptyState, PageHeader, RowActions, StatusBadge, Switch, Table, TableSkeleton, Td, Th, useToast } from "../../components/ui";
 import { api, ApiError, get } from "../../lib/api";
 import { cn, initials } from "../../lib/utils";
 import type { AdminSubBrand, Brand } from "../../types/api";
@@ -14,6 +14,7 @@ export default function Brands() {
   // Admins edit the brands they run; creating a brand or switching it on/off is a super admin job.
   const isSuper = useAuth().user?.role === "super_admin";
   const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState<Brand | null>(null);
   const brands = useQuery({ queryKey: ["brands"], queryFn: () => get<Brand[]>("/brands") });
   const subs = useQuery({ queryKey: ["sub-brands", "admin"], queryFn: () => get<AdminSubBrand[]>("/sub-brands") });
   const toggle = useMutation({
@@ -37,7 +38,7 @@ export default function Brands() {
                 const s = subsOf(b.id);
                 return (
                   <tr key={b.id} tabIndex={0} aria-label={`Open ${b.name}`}
-                    className="group cursor-pointer border-b-2 border-dotted border-muted-foreground/30 transition-colors last:border-b-0 hover:bg-tint/50 focus-visible:bg-tint/50 focus-visible:-outline-offset-2"
+                    className="group cursor-pointer"
                     onClick={() => open(b)} onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) open(b); }}>
                     <Td><div className="flex items-center gap-3">
                       <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-tint font-display text-sm font-extrabold text-deep" aria-hidden>{initials(b.name)}</span>
@@ -54,7 +55,11 @@ export default function Brands() {
                     <Td><div className="flex items-center gap-3" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
                       {isSuper && <Switch checked={b.is_active} label={`${b.is_active ? "Deactivate" : "Activate"} ${b.name}`} onChange={() => toggle.mutate(b)} disabled={toggle.isPending} />}
                       <StatusBadge active={b.is_active} /></div></Td>
-                    <Td className="w-10 text-right"><ChevronRight className="ml-auto size-5 text-muted-foreground transition-transform group-hover:translate-x-1 group-hover:text-brand" aria-hidden /></Td>
+                    <Td className="w-16 text-right"><RowActions label={`Actions for ${b.name}`} items={[
+                      { label: "View details", icon: Eye, onSelect: () => open(b) },
+                      { label: "Edit brand", icon: Pencil, onSelect: () => setEditing(b) },
+                      ...(isSuper ? ["separator" as const, { label: b.is_active ? "Deactivate" : "Activate", icon: Power, tone: b.is_active ? "danger" as const : undefined, onSelect: () => toggle.mutate(b) }] : []),
+                    ]} /></Td>
                   </tr>
                 );
               })}
@@ -64,7 +69,7 @@ export default function Brands() {
         {brands.isError && <EmptyState title="Couldn't load brands" text={(brands.error as Error).message} action={<Button onClick={() => brands.refetch()}>Retry</Button>} />}
         {brands.data?.length === 0 && <EmptyState title="No brands yet" action={isSuper ? <Button onClick={() => setCreating(true)}>Create a brand</Button> : undefined} text={isSuper ? undefined : "Ask a super admin to assign you to a brand."} />}
       </Card>
-      <BrandDialog target={creating ? "new" : null} onClose={() => setCreating(false)} />
+      <BrandDialog target={creating ? "new" : editing} onClose={() => { setCreating(false); setEditing(null); }} />
     </>
   );
 }

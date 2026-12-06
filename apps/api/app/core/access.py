@@ -4,7 +4,7 @@ Every helper returns SQLAlchemy conditions to AND onto a query, so listing, deta
 and dashboard share one definition of "what this user may see" and cannot drift apart.
 A user whose scope anchor is missing (e.g. a receptionist with no sub-brand) matches nothing.
 """
-from sqlalchemy import ColumnElement, false, select
+from sqlalchemy import ColumnElement, and_, false, or_, select
 from sqlalchemy.orm import aliased
 
 from app.modules.sub_brands.models import SubBrand
@@ -47,14 +47,16 @@ def sub_brand_scope(user: User, sub_brand_id_col, brand_id_col) -> list[ColumnEl
 
 
 def user_scope(actor: User) -> list[ColumnElement[bool]]:
-    """Users the actor may see and manage: strictly lower in the hierarchy, inside their tenancy."""
+    """Users the actor may see and manage: themselves plus everyone strictly lower in the hierarchy
+    inside their tenancy (an admin's brands, a manager's sub-brands). Anyone below sees nobody."""
     match actor.role:
         case Role.super_admin:
             return []
         case Role.admin:
-            return [User.role.in_([Role.manager, Role.receptionist]),
-                    User.brand_id.in_(_admin_brands(actor))]
+            return [or_(User.id == actor.id, and_(User.role.in_([Role.manager, Role.receptionist]),
+                                                   User.brand_id.in_(_admin_brands(actor))))]
         case Role.manager:
-            return [User.role == Role.receptionist, User.sub_brand_id.in_(_own_sub_brands(actor))]
+            return [or_(User.id == actor.id, and_(User.role == Role.receptionist,
+                                                   User.sub_brand_id.in_(_own_sub_brands(actor))))]
         case _:
             return [false()]

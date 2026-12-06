@@ -19,7 +19,7 @@ const GROUPS: { id: string; label: string; items: NavItem[] }[] = [
   ] },
   { id: "manage", label: "Manage", items: [
     { to: "/brands", label: "Brands", icon: Building2, min: "admin" },
-    { to: "/sub-brands", label: "Sub-brands", icon: Layers, min: "manager" },
+    { to: "/sub-brands", label: "Sub-brands", icon: Layers, min: "admin" },
     { to: "/team", label: "Team", icon: Users, min: "manager" },
   ] },
   { id: "insights", label: "Insights", items: [

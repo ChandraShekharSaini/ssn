@@ -20,15 +20,15 @@ export function Table({ children, label = "Table", min = "48rem", stickyFirst = 
   );
 }
 export const Th = ({ children, className, ...rest }: { children?: ReactNode; className?: string; "aria-sort"?: "ascending" | "descending" }) =>
-  <th scope="col" {...rest} className={cn("whitespace-nowrap border-b border-line px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground", className)}>{children}</th>;
+  <th scope="col" {...rest} className={cn("whitespace-nowrap px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground", className)}>{children}</th>;
 export const Td = ({ children, className, title }: { children?: ReactNode; className?: string; title?: string }) =>
-  <td title={title} className={cn("whitespace-nowrap px-4 py-4 align-middle", className)}>{children}</td>;
+  <td title={title} className={cn("whitespace-nowrap px-4 py-3 align-middle", className)}>{children}</td>;
 
 export const Skeleton = ({ className }: { className?: string }) => <div className={cn("animate-pulse rounded bg-ground", className)} />;
 
 export const TableSkeleton = ({ cols, rows = 6 }: { cols: number; rows?: number }) => (
   <tbody>{Array.from({ length: rows }, (_, r) => (
-    <tr key={r} className="border-b-2 border-dotted border-muted-foreground/40 last:border-b-0">{Array.from({ length: cols }, (_, c) => <Td key={c}><Skeleton className="h-4 w-full max-w-32" /></Td>)}</tr>
+    <tr key={r}>{Array.from({ length: cols }, (_, c) => <Td key={c}><Skeleton className="h-4 w-full max-w-32" /></Td>)}</tr>
   ))}</tbody>
 );
 

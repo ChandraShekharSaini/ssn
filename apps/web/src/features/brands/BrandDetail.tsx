@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ArrowUpRight, ChevronRight, Pencil } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Layers, Pencil } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { Badge, Button, Card, CardHeader, EmptyState, Skeleton, StatusBadge, Switch, Table, Td, Th, useToast } from "../../components/ui";
+import { Badge, Button, Card, CardHeader, EmptyState, RowActions, Skeleton, StatusBadge, Switch, Table, Td, Th, useToast } from "../../components/ui";
 import { api, ApiError, get } from "../../lib/api";
 import { atLeast } from "../../lib/roles";
 import { cn, initials } from "../../lib/utils";
@@ -82,14 +82,16 @@ export default function BrandDetail() {
               <tbody>
                 {s.map((x) => (
                   <tr key={x.id} tabIndex={0} aria-label={`Open ${x.name}`} onClick={() => nav("/sub-brands")} onKeyDown={(e) => e.key === "Enter" && nav("/sub-brands")}
-                    className="group cursor-pointer border-b-2 border-dotted border-muted-foreground/30 transition-colors last:border-b-0 hover:bg-tint/50 focus-visible:bg-tint/50 focus-visible:-outline-offset-2">
+                    className="group cursor-pointer">
                     <Td><p className="font-semibold text-ink">{x.name}</p>{x.description && <p className="max-w-64 truncate text-xs text-muted-foreground">{x.description}</p>}</Td>
                     <Td><span className="inline-flex items-center gap-2"><span className="grid size-8 place-items-center rounded-full bg-tint font-display text-xs font-bold text-deep" aria-hidden>{initials(x.assignee.full_name)}</span>
                       <span className={cn(!x.assignee.is_active && "text-muted-foreground line-through")}>{x.assignee.full_name}</span></span></Td>
                     <Td><div className="flex min-w-32 items-center gap-3"><b className="w-10 tabular-nums">{x.lead_count.toLocaleString()}</b>
                       <div className="h-2 flex-1 rounded-full bg-ground" role="presentation"><div className="h-2 rounded-full bg-brand" style={{ width: `${(x.lead_count / max) * 100}%` }} /></div></div></Td>
                     <Td>{x.usable ? <StatusBadge active /> : <Badge tone={x.is_active ? "danger" : "neutral"}>{x.is_active ? "Unavailable" : "Inactive"}</Badge>}</Td>
-                    <Td className="w-10 text-right"><ChevronRight className="ml-auto size-5 text-muted-foreground transition-transform group-hover:translate-x-1 group-hover:text-brand" aria-hidden /></Td>
+                    <Td className="w-16 text-right"><RowActions label={`Actions for ${x.name}`} items={[
+                      { label: "Manage sub-brand", icon: Layers, onSelect: () => nav("/sub-brands") },
+                    ]} /></Td>
                   </tr>
                 ))}
               </tbody>

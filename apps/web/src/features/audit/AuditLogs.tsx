@@ -25,9 +25,9 @@ export default function AuditLogs() {
         <Table label="Audit logs" min="48rem">
           <thead><tr><Th>When</Th><Th>Actor</Th><Th>Action</Th><Th>Entity</Th><Th>Details</Th></tr></thead>
           {logs.isLoading ? <TableSkeleton cols={5} /> : (
-            <tbody className="divide-y">
+            <tbody>
               {logs.data?.items.map((l) => (
-                <tr key={l.id} className="hover:bg-ground">
+                <tr key={l.id}>
                   <Td className="whitespace-nowrap text-muted-foreground">{fmtDateTime(l.created_at)}</Td>
                   <Td>{l.user_name ?? <span className="text-muted-foreground">Public form</span>}</Td>
                   <Td><Badge tone="info"><span className="tabular-nums">{l.action}</span></Badge></Td>

@@ -1,25 +1,17 @@
-import { Navigate, createBrowserRouter, type RouteObject } from "react-router-dom";
-import { PublicShell } from "../components/layout/PublicShell";
+import type { ComponentType } from "react";
+import { Navigate, Outlet, createBrowserRouter, type RouteObject } from "react-router-dom";
 import { AppLayout } from "../components/layout/AppLayout";
-import AuditLogs from "../features/audit/AuditLogs";
+import { PublicShell } from "../components/layout/PublicShell";
+import { FullPageLoader, RouteProgress } from "../components/ui/loader";
 import { useAuth } from "../features/auth/AuthContext";
-import Brands from "../features/brands/Brands";
-import BrandDetail from "../features/brands/BrandDetail";
-import Dashboard from "../features/dashboard/Dashboard";
-import LeadHistory from "../features/leads/LeadHistory";
-import NewLead from "../features/leads/NewLead";
-import SubBrands from "../features/sub-brands/SubBrands";
-import Team from "../features/team/Team";
-import Login from "../pages/Login";
-import Profile from "../pages/Profile";
-import { NotFound, Unauthorized } from "../pages/Status";
 import { atLeast } from "../lib/roles";
+import { NotFound, Unauthorized } from "../pages/Status";
 import type { Role } from "../types/api";
 
 /** `min` is the lowest role allowed in; anything above it passes too (hierarchy). */
 function Protected({ min, children }: { min?: Role; children: React.ReactNode }) {
   const { user, loading } = useAuth();
-  if (loading) return null;
+  if (loading) return <FullPageLoader label="Signing you in" />;
   if (!user) return <Navigate to="/login" replace />;
   if (min && !atLeast(user, min)) return <Navigate to="/unauthorized" replace />;
   return <>{children}</>;
@@ -27,31 +19,53 @@ function Protected({ min, children }: { min?: Role; children: React.ReactNode })
 
 function Home() {
   const { user, loading } = useAuth();
-  if (loading) return null;
+  if (loading) return <FullPageLoader />;
   return <Navigate to={user ? "/dashboard" : "/check-in"} replace />;
 }
 
-const from = (min: Role, el: React.ReactNode) => <Protected min={min}>{el}</Protected>;
+type Page = () => Promise<{ default: ComponentType }>;
+
+/**
+ * Code-split route: the page's JS downloads on demand. While it does, the router keeps the current page
+ * on screen and the top progress bar runs, so navigation never flashes blank.
+ */
+const page = (load: Page, min?: Role): Pick<RouteObject, "lazy"> => ({
+  lazy: async () => {
+    const Page = (await load()).default;
+    return { Component: () => (min ? <Protected min={min}><Page /></Protected> : <Page />) };
+  },
+});
+
+/** Root route: RouteProgress reads router state (useNavigation), so it has to render inside the router. */
+function Root() {
+  return <><Outlet /><RouteProgress /></>;
+}
 
 const routes: RouteObject[] = [
-  { path: "/login", element: <Login /> },
-  { path: "/", element: <Home /> },
-  { element: <PublicShell />, children: [{ path: "/check-in", element: <NewLead /> }, { path: "/new-lead", element: <Navigate to="/check-in" replace /> }] },
+  { path: "/login", ...page(() => import("../pages/Login")), HydrateFallback: FullPageLoader },
+  { path: "/", element: <Home />, HydrateFallback: FullPageLoader },
   {
-    element: <Protected><AppLayout /></Protected>,
+    element: <PublicShell />, HydrateFallback: FullPageLoader,
     children: [
-      { path: "/dashboard", element: <Dashboard /> },
-      { path: "/check-ins", element: <LeadHistory /> },
+      { path: "/check-in", ...page(() => import("../features/leads/NewLead")) },
+      { path: "/new-lead", element: <Navigate to="/check-in" replace /> },
+    ],
+  },
+  {
+    element: <Protected><AppLayout /></Protected>, HydrateFallback: FullPageLoader,
+    children: [
+      { path: "/dashboard", ...page(() => import("../features/dashboard/Dashboard")) },
+      { path: "/check-ins", ...page(() => import("../features/leads/LeadHistory")) },
       { path: "/leads", element: <Navigate to="/check-ins" replace /> },
-      { path: "/brands", element: from("admin", <Brands />) },
-      { path: "/brands/:id", element: from("admin", <BrandDetail />) },
-      { path: "/sub-brands", element: from("manager", <SubBrands />) },
-      { path: "/team", element: from("manager", <Team />) },
-      { path: "/audit", element: from("admin", <AuditLogs />) },
-      { path: "/profile", element: <Profile /> },
+      { path: "/brands", ...page(() => import("../features/brands/Brands"), "admin") },
+      { path: "/brands/:id", ...page(() => import("../features/brands/BrandDetail"), "admin") },
+      { path: "/sub-brands", ...page(() => import("../features/sub-brands/SubBrands"), "admin") },
+      { path: "/team", ...page(() => import("../features/team/Team"), "manager") },
+      { path: "/audit", ...page(() => import("../features/audit/AuditLogs"), "admin") },
+      { path: "/profile", ...page(() => import("../pages/Profile")) },
       { path: "/unauthorized", element: <Unauthorized /> },
     ],
   },
   { path: "*", element: <NotFound /> },
 ];
-export const router = createBrowserRouter(routes);
+export const router = createBrowserRouter([{ element: <Root />, HydrateFallback: FullPageLoader, children: routes }]);

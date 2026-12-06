@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Pencil, Plus } from "lucide-react";
+import { Copy, Mail, Pencil, Plus } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Badge, Button, Card, Checkbox, Dialog, EmptyState, Field, Input, PageHeader, Combobox, StatusBadge, Switch, Table, TableSkeleton, Td, Th, useToast, Alert } from "../../components/ui";
+import { Badge, Button, Card, Checkbox, Dialog, EmptyState, Field, Input, PageHeader, Combobox, RowActions, StatusBadge, Switch, Table, TableSkeleton, Td, Th, useToast, Alert } from "../../components/ui";
 import { api, ApiError, get } from "../../lib/api";
 import { ROLE_LABEL, ROLES, atLeast, creatableRoles } from "../../lib/roles";
 import { initials } from "../../lib/utils";
@@ -11,8 +11,8 @@ import { useAuth } from "../auth/AuthContext";
 
 const DESCRIPTION: Record<Role, string> = {
   super_admin: "Everyone on the platform: admins run brands, managers run sub-brands, receptionists staff a sub-brand.",
-  admin: "The managers and receptionists of the brands you run.",
-  manager: "The receptionists of the sub-brands you manage.",
+  admin: "You, and the managers and receptionists of the brands you run.",
+  manager: "You, and the receptionists of the sub-brands you manage.",
   receptionist: "",
 };
 
@@ -26,7 +26,7 @@ export default function Team() {
   const brands = useQuery({ queryKey: ["brands"], queryFn: () => get<Brand[]>("/brands") });
   const brandName = (id: string | null) => brands.data?.find((b) => b.id === id)?.name;
   const managed = (id: string) => subs.data?.filter((s) => s.assignee.id === id) ?? [];
-  const filterRoles = ROLES.filter((r) => me && (r === "super_admin" ? me.role === "super_admin" : creatableRoles(me).includes(r)));
+  const filterRoles = ROLES.filter((r) => me && (r === me.role || (r === "super_admin" ? me.role === "super_admin" : creatableRoles(me).includes(r))));
 
   const toggle = useMutation({
     mutationFn: (u: User) => api.patch(`/users/${u.id}/status`, { is_active: !u.is_active }),
@@ -73,16 +73,20 @@ export default function Team() {
         <Table label="Team" min="48rem">
           <thead><tr><Th>User</Th><Th>Role</Th><Th>Brand / sub-brand</Th><Th>Status</Th><Th><span className="sr-only">Actions</span></Th></tr></thead>
           {users.isLoading ? <TableSkeleton cols={5} /> : (
-            <tbody className="divide-y">
+            <tbody>
               {users.data?.map((u) => (
-                <tr key={u.id} className="hover:bg-ground">
+                <tr key={u.id}>
                   <Td><div className="flex items-center gap-3">
                     <span className="grid size-9 place-items-center rounded-full bg-tint font-display text-xs font-bold text-deep">{initials(u.full_name)}</span>
                     <div><p className="font-medium">{u.full_name}</p><p className="text-xs text-muted-foreground">{u.email}</p></div></div></Td>
                   <Td><Badge tone={u.role === "receptionist" || u.role === "manager" ? "neutral" : "info"}>{ROLE_LABEL[u.role]}</Badge></Td>
                   <Td>{placement(u)}</Td>
                   <Td><div className="flex items-center gap-3"><Switch checked={u.is_active} label={`${u.is_active ? "Deactivate" : "Activate"} ${u.full_name}`} onChange={() => toggle.mutate(u)} disabled={toggle.isPending || u.id === me?.id} /><StatusBadge active={u.is_active} /></div></Td>
-                  <Td className="text-right"><Button variant="ghost" size="sm" onClick={() => setEditing(u)}><Pencil className="size-4" />Edit</Button></Td>
+                  <Td className="w-16 text-right"><RowActions label={`Actions for ${u.full_name}`} items={[
+                    { label: "Edit user", icon: Pencil, onSelect: () => setEditing(u) },
+                    { label: "Email user", icon: Mail, href: `mailto:${u.email}` },
+                    { label: "Copy email", icon: Copy, onSelect: () => { void navigator.clipboard?.writeText(u.email); toast.success("Email copied"); } },
+                  ]} /></Td>
                 </tr>
               ))}
             </tbody>
@@ -151,7 +155,7 @@ function UserDialog({ me, target, brands, subBrands, onClose }: { me: User; targ
           <Field htmlFor="user-brands" label="Brands this admin runs" error={errs.brand_ids} hint="They manage these brands, their sub-brands, managers and receptionists.">
             <div id="user-brands" role="group" className="max-h-44 space-y-1 overflow-auto rounded-xl border p-2">
               {activeBrands.map((b) => (
-                <label key={b.id} className="flex cursor-pointer items-center gap-3 rounded-ctl px-2 py-2 text-sm hover:bg-ground">
+                <label key={b.id} className="flex cursor-pointer items-center gap-3 rounded-ctl px-2 py-2 text-sm">
                   <Checkbox checked={f.brand_ids.includes(b.id)} onCheckedChange={() => toggleBrand(b.id)} />{b.name}
                 </label>
               ))}

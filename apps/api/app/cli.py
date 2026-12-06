@@ -1,7 +1,6 @@
 """Management commands: `python -m app.cli create-super-admin | seed`."""
 import argparse
 import getpass
-import os
 import random
 import sys
 from datetime import UTC, datetime, timedelta
@@ -12,9 +11,9 @@ from sqlalchemy import delete, func, select, update
 from app.core.config import get_settings
 from app.core.database import SessionLocal
 from app.core.security import hash_password
+from app.modules.brands import service as brands
 from app.modules.brands.models import Brand
 from app.modules.brands.schemas import BrandCreate
-from app.modules.brands import service as brands
 from app.modules.leads import service as leads
 from app.modules.leads.models import IdempotencyKey, Lead
 from app.modules.leads.schemas import LeadCreate
@@ -24,6 +23,16 @@ from app.modules.sub_brands.schemas import SubBrandCreate
 from app.modules.users import service as users
 from app.modules.users.models import Role, User
 from app.modules.users.schemas import UserCreate
+from app.seed_accounts import (
+    BRAND,
+    BRAND_ADMIN,
+    PASSWORD,
+    PLACEHOLDER_PASSWORD,
+    SUB_BRANDS,
+    SUPER_ADMIN,
+    SUPER_ADMIN_PASSWORD,
+    set_password,
+)
 
 
 def create_super_admin(email: str, name: str, password: str) -> None:
@@ -36,29 +45,9 @@ def create_super_admin(email: str, name: str, password: str) -> None:
         print(f"Created super admin {email}")
 
 
-# Seeding is refused in production. Set SEED_PASSWORD to choose the shared password;
-# otherwise the demo default below is used.
-SEED_PASSWORD = os.environ.get("SEED_PASSWORD") or "Demo@12345"
-SUPER_ADMIN = ("Mayank", "mayank@screetract.com")
-# One brand admin, one manager per sub-brand, and a receptionist per desk.
-SEED_ADMIN = ("Brand Admin", "brandadmin@ssaindia.com")
-SEED_MANAGERS = [
-    ("Moon & Baker Manager", "moonbaker.manager@ssaindia.com"),
-    ("Tentuff Manager", "tentuff.manager@ssaindia.com"),
-]
-# (name, email, sub-brand the receptionist works on)
-SEED_RECEPTIONISTS = [
-    ("Moon & Baker Receptionist", "moonbaker.receptionist@ssaindia.com", "Moon & Baker"),
-    ("Tentuff Receptionist", "tentuff.receptionist@ssaindia.com", "Tentuff"),
-]
-SEED_BRAND = ("SSA India", "SSA India: premium aluminium windows, doors and security solutions")
-
-# Explicit volume per sub-brand so each assignee/dashboard slice has real shape.
-# (name, owner email, description, demo lead count)
-SEED_SUB_BRANDS = [
-    ("Moon & Baker", "moonbaker.manager@ssaindia.com", "Engineered Elegance: premium aluminium windows and doors", 28),
-    ("Tentuff", "tentuff.manager@ssaindia.com", "Stay Protected: Australian-designed security doors and windows", 22),
-]
+# Seeding is refused in production. Accounts and passwords live in app/seed_accounts.py.
+# Demo lead volume per sub-brand.
+DEMO_LEAD_COUNTS = {"Moon & Baker": 28, "Tentuff": 22}
 
 # One named showcase lead per sub-brand (plus a second for Moon & Baker).
 # (full_name, email, phone, sub_brand, reason)
@@ -135,7 +124,7 @@ def seed_demo_leads(db, sub_ids: dict[str, object], receptionist: User | None) -
     # Recent days weigh more so "this week / this month" tiles light up.
     day_weights = list(range(30, 0, -1))
 
-    for name, _owner, _desc, count in SEED_SUB_BRANDS:
+    for name, count in DEMO_LEAD_COUNTS.items():
         sub_id = sub_ids.get(name)
         if sub_id is None:
             continue
@@ -164,24 +153,31 @@ def seed_demo_leads(db, sub_ids: dict[str, object], receptionist: User | None) -
 def seed() -> None:
     if get_settings().is_production:
         sys.exit("Refusing to seed dummy data in production")
-    if len(SEED_PASSWORD) < 10:
-        sys.exit("SEED_PASSWORD must be at least 10 characters")
     with SessionLocal() as db:
         by_email: dict[str, User] = {}
 
         def ensure(name: str, email: str, role: Role, actor: User, **placement) -> User:
+            """Create the account if missing, and always (re)set its fixed demo password."""
             user = db.scalar(select(User).where(User.email == email))
             if user is None:
                 user = users.create(db, actor, UserCreate(
-                    full_name=name, email=email, password=SEED_PASSWORD, role=role, **placement))
+                    full_name=name, email=email, password=PLACEHOLDER_PASSWORD, role=role, **placement))
+            set_password(db, user, PASSWORD)
             by_email[email] = user
             return user
 
-        _, sa_email = SUPER_ADMIN
-        super_admin = db.scalar(select(User).where(User.email == sa_email)) or _bootstrap_super_admin(db)
+        sa_name, sa_email = SUPER_ADMIN
+        super_admin = db.scalar(select(User).where(User.email == sa_email))
+        if super_admin is None:
+            super_admin = User(full_name=sa_name, email=sa_email, role=Role.super_admin,
+                               password_hash=hash_password(SUPER_ADMIN_PASSWORD))
+            db.add(super_admin)
+            db.commit()
+        else:
+            set_password(db, super_admin, SUPER_ADMIN_PASSWORD)
         by_email[sa_email] = super_admin
 
-        brand_name, brand_desc = SEED_BRAND
+        brand_name, brand_desc = BRAND
         brand = db.scalar(select(Brand).where(Brand.name.ilike(brand_name)))
         if brand is None:
             brand = brands.create(db, super_admin, BrandCreate(name=brand_name, description=brand_desc))
@@ -189,24 +185,19 @@ def seed() -> None:
             brand.description = brand_desc
             db.commit()
 
-        brand_admin = ensure(*SEED_ADMIN, Role.admin, super_admin, brand_ids=[brand.id])
-        for name, email in SEED_MANAGERS:
-            ensure(name, email, Role.manager, brand_admin, brand_id=brand.id)
+        brand_admin = ensure(*BRAND_ADMIN, Role.admin, super_admin, brand_ids=[brand.id])
 
-        for name, owner, description, _count in SEED_SUB_BRANDS:
-            existing = db.scalar(
-                select(SubBrand).where(SubBrand.brand_id == brand.id, SubBrand.name == name))
-            if existing is None:
-                sub_brands.create(db, brand_admin, SubBrandCreate(
-                    brand_id=brand.id, name=name, description=description,
-                    assigned_user_id=by_email[owner].id))
-            elif not existing.description:
-                existing.description = description
-                db.commit()
-
-        for name, email, sb_name in SEED_RECEPTIONISTS:
+        for sb_name, description, mgr_email, receptionists in SUB_BRANDS:
+            manager = ensure(f"{sb_name} Manager", mgr_email, Role.manager, brand_admin, brand_id=brand.id)
             sb = db.scalar(select(SubBrand).where(SubBrand.brand_id == brand.id, SubBrand.name == sb_name))
-            ensure(name, email, Role.receptionist, brand_admin, sub_brand_id=sb.id)
+            if sb is None:
+                sb = sub_brands.create(db, brand_admin, SubBrandCreate(
+                    brand_id=brand.id, name=sb_name, description=description, assigned_user_id=manager.id))
+            elif not sb.description:
+                sb.description = description
+                db.commit()
+            for rc_name, rc_email in receptionists:
+                ensure(rc_name, rc_email, Role.receptionist, manager, sub_brand_id=sb.id)
 
         ids = {sb.name: sb.id for sb in db.scalars(select(SubBrand).where(SubBrand.brand_id == brand.id)).unique()}
         purged = _purge_seed_leads(db, ids)
@@ -216,31 +207,22 @@ def seed() -> None:
                 full_name=name, email=email, phone=phone, reason=reason, sub_brand_id=ids[sb_name]),
                 f"seed-lead-{i:04d}")
 
-        seed_demo_leads(db, ids, by_email.get(SEED_RECEPTIONISTS[0][1]))
+        seed_demo_leads(db, ids, by_email.get(SUB_BRANDS[0][3][0][1]))
 
-        named = {name: 0 for name, *_ in SEED_SUB_BRANDS}
+        named = {name: 0 for name in DEMO_LEAD_COUNTS}
         for *_rest, sb_name, _reason in SEED_LEADS:
             named[sb_name] = named.get(sb_name, 0) + 1
-        print(f"Seeded. All seeded users share the password: {SEED_PASSWORD}")
+        print(f"Seeded. Super admin password: {SUPER_ADMIN_PASSWORD}; all other accounts: {PASSWORD}")
         if purged:
             print(f"  purged {purged} previously seeded check-ins")
         for email, user in by_email.items():
             print(f"  {user.role.value:<13} {email}")
-        for name, _owner, _desc, demo in SEED_SUB_BRANDS:
+        for name, demo in DEMO_LEAD_COUNTS.items():
             total = db.scalar(select(func.count()).select_from(Lead).where(Lead.sub_brand_id == ids[name])) or 0
             seeded = demo + named.get(name, 0)
             extra = total - seeded
             note = f"; +{extra} existing" if extra else ""
             print(f"  {name:<13} {seeded} seeded ({demo} demo + {named.get(name, 0)} named){note}")
-
-
-def _bootstrap_super_admin(db) -> User:
-    name, email = SUPER_ADMIN
-    admin = User(full_name=name, email=email, role=Role.super_admin,
-                 password_hash=hash_password(SEED_PASSWORD))
-    db.add(admin)
-    db.commit()
-    return admin
 
 
 def main() -> None:
