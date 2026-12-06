@@ -1,0 +1,35 @@
+import uuid
+from datetime import datetime
+
+from sqlalchemy import Boolean, ForeignKey, Index, String, Text, func, true
+from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.common.models import created_col, pk, updated_col
+from app.core.database import Base
+from app.modules.brands.models import Brand
+from app.modules.users.models import User
+
+
+class SubBrand(Base):
+    __tablename__ = "sub_brands"
+
+    id: Mapped[uuid.UUID] = pk()
+    brand_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("brands.id", ondelete="RESTRICT"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(120))
+    description: Mapped[str | None] = mapped_column(Text)
+    assigned_user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), index=True
+    )
+    is_active: Mapped[bool] = mapped_column(Boolean, server_default=true())
+    created_at: Mapped[datetime] = created_col()
+    updated_at: Mapped[datetime] = updated_col()
+
+    brand: Mapped[Brand] = relationship(lazy="joined")
+    assignee: Mapped[User] = relationship(foreign_keys=[assigned_user_id], lazy="joined")
+
+
+# Sub-brand names are unique per parent brand, case-insensitively.
+Index("uq_sub_brands_brand_name_lower", SubBrand.brand_id, func.lower(SubBrand.name), unique=True)

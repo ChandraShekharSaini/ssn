@@ -1,0 +1,69 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ToastProvider } from "../../components/ui";
+import NewLead from "./NewLead";
+
+const post = vi.fn();
+vi.mock("../auth/AuthContext", () => ({ useAuth: () => ({ user: null }) }));
+vi.mock("../../lib/api", () => ({
+  api: { post: (...a: unknown[]) => post(...a) },
+  ApiError: class extends Error {},
+  get: vi.fn(async (url: string) => {
+    if (url === "/public/sub-brands") return [{ id: "sb1", name: "Ventara", brand: { id: "b1", name: "Amberstone" } }];
+    return { sub_brand: { id: "sb1", name: "Ventara" }, brand: { id: "b1", name: "Amberstone" }, assigned_manager: { id: "u1", full_name: "Rahul Sharma" } };
+  }),
+}));
+
+const lead = {
+  id: "0b7e73d2-6e39-41fc-ad55-e5fe1ffa2593", full_name: "Rahul Patel", email: "r@example.com", phone: "+919876543210", reason: "Project discussion", has_photo: false,
+  brand: { id: "b1", name: "Amberstone" }, sub_brand: { id: "sb1", name: "Ventara" },
+  assigned_manager: { id: "u1", full_name: "Rahul Sharma" }, registered_by: null, created_at: "2026-11-23T07:30:00Z",
+};
+
+function setup() {
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <ToastProvider><MemoryRouter><NewLead /></MemoryRouter></ToastProvider>
+    </QueryClientProvider>,
+  );
+  return userEvent.setup();
+}
+
+describe("NewLead (public reception form)", () => {
+  beforeEach(() => post.mockReset());
+
+  it("shows inline validation and does not submit an empty form", async () => {
+    const user = setup();
+    await user.click(screen.getByRole("button", { name: "Check in" }));
+    expect(await screen.findByText("Enter the visitor's full name")).toBeInTheDocument();
+    expect(screen.getByText("Select a sub-brand")).toBeInTheDocument();
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it("previews the assignee, submits with an Idempotency-Key and shows the confirmation", async () => {
+    post.mockResolvedValue({ data: { data: lead } });
+    const user = setup();
+    await user.type(screen.getByLabelText("Full name"), "Rahul Patel");
+    await user.type(screen.getByLabelText("Email address"), "r@example.com");
+    await user.type(screen.getByLabelText("Phone number"), "9876543210");
+    await user.type(screen.getByLabelText("Reason for visit"), "Project discussion");
+    await user.click(screen.getByRole("combobox"));
+    await user.click(await screen.findByRole("option", { name: "Ventara" }));
+    expect(await screen.findByText("Rahul Sharma")).toBeInTheDocument(); // read-only preview
+
+    await user.click(screen.getByRole("button", { name: "Check in" }));
+    expect(await screen.findByRole("heading", { name: "Checked in successfully" })).toBeInTheDocument();
+    expect(screen.getByText("Rahul Sharma")).toBeInTheDocument();
+
+    const [url, body, cfg] = post.mock.calls[0];
+    expect(url).toBe("/leads");
+    expect(Object.keys(body).sort()).toEqual(["email", "full_name", "phone", "reason", "sub_brand_id"]); // no assignee/brand sent
+    expect(cfg.headers["Idempotency-Key"]).toMatch(/^[0-9a-f-]{36}$/);
+
+    await user.click(screen.getByRole("button", { name: /check in another visitor/i }));
+    await waitFor(() => expect(screen.getByLabelText("Full name")).toHaveValue(""));
+  });
+});

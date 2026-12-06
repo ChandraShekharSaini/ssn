@@ -1,0 +1,28 @@
+import uuid
+from datetime import datetime
+
+
+from sqlalchemy import Boolean, Index, String, Text, func, true
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.common.models import created_col, pk, updated_col
+from app.core.database import Base
+from app.modules.users.models import User, brand_admins
+
+
+class Brand(Base):
+    __tablename__ = "brands"
+
+    id: Mapped[uuid.UUID] = pk()
+    name: Mapped[str] = mapped_column(String(120))
+    description: Mapped[str | None] = mapped_column(Text)
+    is_active: Mapped[bool] = mapped_column(Boolean, server_default=true())
+    created_at: Mapped[datetime] = created_col()
+    updated_at: Mapped[datetime] = updated_col()
+
+    admins: Mapped[list[User]] = relationship(
+        secondary=brand_admins, back_populates="admin_brands", lazy="selectin", order_by=User.full_name)
+
+
+# Policy: brand names are unique case-insensitively ("Amberstone" == "amberstone").
+Index("uq_brands_name_lower", func.lower(Brand.name), unique=True)

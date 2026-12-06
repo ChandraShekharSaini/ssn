@@ -1,0 +1,66 @@
+import enum
+import uuid
+from datetime import datetime
+
+from sqlalchemy import Boolean, Column, Enum, ForeignKey, String, Table, true
+from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.common.models import created_col, pk, updated_col
+from app.core.database import Base
+
+
+class Role(str, enum.Enum):
+    """Strict hierarchy, highest first: super_admin > admin > manager > receptionist."""
+
+    super_admin = "super_admin"  # whole platform
+    admin = "admin"  # one or more brands
+    manager = "manager"  # one or more sub-brands of a single brand
+    receptionist = "receptionist"  # a single sub-brand
+
+    @property
+    def rank(self) -> int:
+        return _RANK[self]
+
+    def outranks(self, other: "Role") -> bool:
+        return self.rank > other.rank
+
+
+_RANK = {Role.receptionist: 1, Role.manager: 2, Role.admin: 3, Role.super_admin: 4}
+
+# Which brands an admin runs (many-to-many: a brand may have several admins).
+brand_admins = Table(
+    "brand_admins",
+    Base.metadata,
+    Column("brand_id", UUID(as_uuid=True), ForeignKey("brands.id", ondelete="CASCADE"), primary_key=True),
+    Column("user_id", UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True),
+)
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[uuid.UUID] = pk()
+    full_name: Mapped[str] = mapped_column(String(200))
+    # Stored lower-cased by the service layer; unique constraint enforces it.
+    email: Mapped[str] = mapped_column(String(320), unique=True)
+    password_hash: Mapped[str] = mapped_column(String(255))
+    role: Mapped[Role] = mapped_column(Enum(Role, name="user_role"))
+    # Tenancy: managers and receptionists belong to exactly one brand; admins to many
+    # (brand_admins); super admins to none.
+    brand_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("brands.id", ondelete="RESTRICT"), index=True)
+    # Receptionists only: the one sub-brand whose check-ins they handle.
+    sub_brand_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("sub_brands.id", ondelete="RESTRICT", use_alter=True,
+                                       name="fk_users_sub_brand_id"), index=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, server_default=true())
+    created_at: Mapped[datetime] = created_col()
+    updated_at: Mapped[datetime] = updated_col()
+
+    admin_brands: Mapped[list["Brand"]] = relationship(  # noqa: F821
+        secondary=brand_admins, back_populates="admins", order_by="Brand.name")
+
+    @property
+    def brand_ids(self) -> list[uuid.UUID]:
+        return [b.id for b in self.admin_brands] if self.role == Role.admin else []

@@ -1,0 +1,73 @@
+import uuid
+
+from pydantic import BaseModel, Field, field_validator
+
+from app.modules.brands.schemas import _clean
+from app.modules.users.schemas import StatusUpdate
+
+__all__ = ["SubBrandCreate", "SubBrandUpdate", "AssignmentUpdate", "SubBrandOut", "AssigneePreview", "StatusUpdate"]
+
+
+class SubBrandCreate(BaseModel):
+    brand_id: uuid.UUID
+    name: str = Field(max_length=120)
+    description: str | None = Field(default=None, max_length=2000)
+    assigned_user_id: uuid.UUID
+
+    _n = field_validator("name")(_clean)
+
+
+class SubBrandUpdate(BaseModel):
+    name: str | None = Field(default=None, max_length=120)
+    description: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("name")
+    @classmethod
+    def _n(cls, v: str | None) -> str | None:
+        return _clean(v) if v is not None else v
+
+
+class AssignmentUpdate(BaseModel):
+    assigned_user_id: uuid.UUID
+
+
+class _Ref(BaseModel):
+    id: uuid.UUID
+    name: str
+
+
+class ManagerRef(BaseModel):
+    id: uuid.UUID
+    full_name: str
+
+
+class _Manager(BaseModel):
+    id: uuid.UUID
+    full_name: str
+    is_active: bool
+
+
+class SubBrandOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    description: str | None
+    is_active: bool
+    brand: _Ref
+    brand_is_active: bool
+    assignee: _Manager
+    lead_count: int
+    usable: bool  # active sub-brand + active brand + active assignee
+
+
+class PublicSubBrand(BaseModel):
+    """Deliberately minimal: no check-in counts, emails or status flags."""
+
+    id: uuid.UUID
+    name: str
+    brand: _Ref
+
+
+class AssigneePreview(BaseModel):
+    sub_brand: _Ref
+    brand: _Ref
+    assigned_manager: ManagerRef
