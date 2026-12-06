@@ -2,7 +2,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Check, CheckCircle2, CircleAlert, Copy, Mail, Phone, ShieldCheck, User, UserRound } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Controller, useForm } from "react-hook-form";
+import hotToast, { Toaster } from "react-hot-toast";
+import { Controller, useForm, type FieldErrors } from "react-hook-form";
 import { z } from "zod";
 import { BrandMark, Button, Card, Combobox, Input, PhotoUpload, Skeleton, Textarea, useToast, Alert } from "../../components/ui";
 import { api, ApiError, get } from "../../lib/api";
@@ -18,10 +19,26 @@ const schema = z.object({
   reason: z.string().trim().min(3, "Tell us why you are visiting").max(500, "Keep it under 500 characters"),
 });
 type Form = z.infer<typeof schema>;
+const FIELD_LABEL: Record<keyof Form, string> = {
+  sub_brand_id: "Who you're visiting", full_name: "Full name", phone: "Phone number", email: "Email address", reason: "Reason for visit", photo_id: "Photo",
+};
+const TOAST_ID = "checkin-error"; // one toast at a time: a new error replaces the old one instead of stacking
+
+/** Toast for a form that can't be submitted yet. The inline messages under each field stay; the toast says what's wrong at a glance. */
+function toastInvalid(errs: FieldErrors<Form>) {
+  const keys = (Object.keys(errs) as (keyof Form)[]).filter((k) => errs[k]);
+  if (!keys.length) return;
+  hotToast.error(
+    <div className="space-y-1">
+      <p className="font-semibold">{keys.length === 1 ? "One detail needs attention" : `${keys.length} details need attention`}</p>
+      <ul className="list-disc pl-4 text-sm font-normal">{keys.map((k) => <li key={k}>{FIELD_LABEL[k]}: {String(errs[k]?.message ?? "check this field")}</li>)}</ul>
+    </div>,
+    { id: TOAST_ID, duration: 6000 },
+  );
+}
 const empty: Form = { full_name: "", email: "", phone: "", sub_brand_id: "", reason: "", photo_id: "" };
 
 export default function NewLead() {
-  const toast = useToast();
   const [created, setCreated] = useState<Lead | null>(null);
   const [formError, setFormError] = useState(""); const [uploading, setUploading] = useState(false);
   // One key per submission attempt: retries/double-clicks reuse it, a new lead gets a fresh one.
@@ -41,8 +58,10 @@ export default function NewLead() {
     onError: (e: ApiError) => {
       setFormError("");
       const fieldErrs = Object.entries(e.fields);
-      if (fieldErrs.length) fieldErrs.forEach(([f, m]) => setError(f as keyof Form, { message: m }));
-      else { setFormError(e.message); toast.error(e.message); }
+      if (fieldErrs.length) {
+        fieldErrs.forEach(([f, m]) => setError(f as keyof Form, { message: m }));
+        hotToast.error("Please fix the highlighted fields and try again.", { id: TOAST_ID });
+      } else { setFormError(e.message); hotToast.error(e.message, { id: TOAST_ID }); }
     },
   });
 
@@ -58,13 +77,18 @@ export default function NewLead() {
   const chosen = options.find((o) => o.id === subBrandId);
   return (
     <div className="mx-auto w-full max-w-xl space-y-6">
+      <Toaster position="top-center" gutter={12} containerStyle={{ top: 80 }}
+        toastOptions={{
+          style: { background: "var(--card)", color: "var(--ink)", border: "1px solid var(--line)", borderRadius: 16, padding: "12px 16px", fontSize: 14, maxWidth: 420, boxShadow: "0 10px 30px -10px rgb(0 0 0 / 0.25)" },
+          error: { iconTheme: { primary: "var(--danger)", secondary: "#fff" }, ariaProps: { role: "alert", "aria-live": "assertive" } },
+        }} />
       <header className="space-y-2 text-center">
         <h1 className="text-balance">Welcome. Let's check you in.</h1>
         <p className="text-muted-foreground">Three quick steps. Your host is notified the moment you finish.</p>
       </header>
 
       <Card className="p-5 sm:p-8">
-        <form onSubmit={handleSubmit((v) => !submit.isPending && submit.mutate(v))} noValidate className="space-y-8">
+        <form onSubmit={handleSubmit((v) => !submit.isPending && submit.mutate(v), toastInvalid)} noValidate className="space-y-8">
           <Step n={1} title="Who are you here to see?">
             <Controller control={control} name="sub_brand_id" render={({ field }) => subBrands.isLoading ? (
               <div className="grid gap-3 sm:grid-cols-2"><Skeleton className="h-20" /><Skeleton className="h-20" /></div>

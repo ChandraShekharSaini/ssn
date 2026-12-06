@@ -38,7 +38,8 @@ describe("NewLead (public reception form)", () => {
   it("shows inline validation and does not submit an empty form", async () => {
     const user = setup();
     await user.click(screen.getByRole("button", { name: "Check in" }));
-    expect(await screen.findByText("Enter the visitor's full name")).toBeInTheDocument();
+    expect(await screen.findByText("Enter the visitor's full name")).toBeInTheDocument(); // inline, under the field
+    expect(await screen.findByText(/details need attention/i)).toBeInTheDocument(); // and the toast
     expect(screen.getByText("Select a sub-brand")).toBeInTheDocument();
     expect(post).not.toHaveBeenCalled();
   });
