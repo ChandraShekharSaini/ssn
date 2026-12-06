@@ -1,10 +1,16 @@
+import json
+import os
 from functools import lru_cache
 from typing import Annotated, Literal
 
-import json
-
 from pydantic import Field, SecretStr, field_validator
-from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+from pydantic_settings import (
+    BaseSettings,
+    DotEnvSettingsSource,
+    NoDecode,
+    PydanticBaseSettingsSource,
+    SettingsConfigDict,
+)
 
 
 class Settings(BaseSettings):
@@ -27,6 +33,35 @@ class Settings(BaseSettings):
     login_rate_limit_window_seconds: int = 300
     idempotency_retention_hours: int = 24
     public_lead_rate_limit_per_minute: int = 20
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        """DATABASE_URL is read from the .env file first, so a stray DATABASE_URL exported in the
+        shell can never silently point the app at another database. Everything else keeps the
+        usual order (real env vars beat .env). With no .env file (e.g. Vercel) the platform's
+        env vars are used, and the test suite (ENVIRONMENT=test) keeps its own DATABASE_URL."""
+        if os.environ.get("ENVIRONMENT", "").strip().lower() == "test":
+            return init_settings, env_settings, dotenv_settings, file_secret_settings
+
+        class _DotEnvDatabaseUrl(DotEnvSettingsSource):
+            def __call__(self) -> dict:
+                data = super().__call__()
+                return {k: v for k, v in data.items() if k == "database_url"}
+
+        return (
+            init_settings,
+            _DotEnvDatabaseUrl(settings_cls),
+            env_settings,
+            dotenv_settings,
+            file_secret_settings,
+        )
 
     @field_validator("environment", mode="before")
     @classmethod
