@@ -66,10 +66,10 @@ export default function Login() {
       {/* Brand panel */}
       <aside className="hidden border-r border-line bg-card lg:flex lg:flex-col">
         <div className="flex flex-1 flex-col justify-between gap-10 p-12 xl:p-16">
-          <div className="flex items-center gap-3">
+          <Link to="/check-in" aria-label="SSA India, go to the check-in page" className="flex w-fit items-center gap-3 rounded-xl transition-opacity hover:opacity-80">
             <img src="/brand/ssa-mark.png" alt="" className="h-11 w-auto" />
             <span className="leading-tight"><span className="block font-display text-base font-extrabold text-ink">SSA India</span><span className="block text-xs text-muted-foreground">Integrating lifestyles</span></span>
-          </div>
+          </Link>
 
           <div className="space-y-4">
             <h1 className="max-w-lg text-balance text-ink lg:text-4xl xl:text-5xl">Every visitor. Every brand. One front desk.</h1>
