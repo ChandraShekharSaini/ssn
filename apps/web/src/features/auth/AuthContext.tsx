@@ -60,6 +60,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const s = (await api.post<{ data: Session }>("/auth/login", { email, password })).data.data;
     setCsrfToken(s.csrf_token);
     hint.set();
+    try { sessionStorage.setItem("tour-pending", "1"); } catch { /* storage unavailable */ }
     setUser(s.user);
   });
   const logout = () => withLoader("signing-out", async () => {

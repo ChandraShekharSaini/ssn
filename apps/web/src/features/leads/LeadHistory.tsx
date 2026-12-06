@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, Building2, CalendarClock, Check, ChevronDown, ChevronUp, ClipboardList, Copy, Download, Eye, Layers, Mail, Phone, UserCheck, type LucideIcon } from "lucide-react";
+import { ArrowDown, ArrowUp, Building2, CalendarClock, Check, ChevronDown, ChevronUp, ClipboardList, Copy, Download, Eye, Layers, Mail, Phone, Repeat, UserCheck, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Badge, Button, Card, EmptyState, Combobox, PageHeader, FilterChips, RowActions, FilterPopover, PanelField, Pagination, SearchField, Sheet, Table, useToast, TableSkeleton, Td, Th } from "../../components/ui";
@@ -10,7 +10,8 @@ import type { AdminSubBrand, Lead, Page, User } from "../../types/api";
 import { useAuth } from "../auth/AuthContext";
 
 const PAGE_SIZE = 15;
-const EMPTY = { subBrand: "", manager: "", from: "", to: "" };
+const EMPTY = { subBrand: "", manager: "", from: "", to: "", visitor: "" };
+const VISITOR_OPTIONS = [{ value: "repeat", label: "Repeat visitors" }, { value: "first", label: "First-time visitors" }];
 
 export default function LeadHistory() {
   const { user } = useAuth();
@@ -27,6 +28,7 @@ export default function LeadHistory() {
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<Lead | null>(null);
   const [draft, setDraft] = useState(EMPTY);
+  const [visitor, setVisitor] = useState("");
 
   // A search sent from the top bar arrives as ?q=...
   useEffect(() => { const v = params.get("q"); if (v !== null) setQ(v); }, [params]);
@@ -39,6 +41,7 @@ export default function LeadHistory() {
     date_from: from ? `${from}T00:00:00` : undefined,
     // end of the chosen day: backend treats date_to as exclusive, so use next midnight
     date_to: to ? new Date(new Date(`${to}T00:00:00`).getTime() + 864e5).toISOString() : undefined,
+    repeat: visitor === "repeat" ? true : visitor === "first" ? false : undefined,
     sort,
   };
   const leads = useQuery({
@@ -72,13 +75,14 @@ export default function LeadHistory() {
   const cols = isManager ? 7 : 8;
 
   const dateCls = "min-h-11 w-full rounded-full border border-line bg-ground px-4 text-sm text-ink shadow-xs transition-colors hover:border-field focus:border-brand focus:bg-card focus:outline-none focus:ring-4 focus:ring-brand/12";
-  const filterCount = [subBrand, manager, from, to].filter(Boolean).length;
-  const applyFilters = () => { setSubBrand(draft.subBrand); setManager(draft.manager); setFrom(draft.from); setTo(draft.to); setPage(1); };
+  const filterCount = [subBrand, manager, from, to, visitor].filter(Boolean).length;
+  const applyFilters = () => { setSubBrand(draft.subBrand); setManager(draft.manager); setFrom(draft.from); setTo(draft.to); setVisitor(draft.visitor); setPage(1); };
   const day = (v: string) => new Date(`${v}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" });
   const chips = [
     subBrand && { key: "sb", label: subBrands.data?.find((x) => x.id === subBrand)?.name ?? "Sub-brand", remove: () => { setSubBrand(""); setPage(1); } },
     manager && { key: "mg", label: managers.data?.find((u) => u.id === manager)?.full_name ?? "Manager", remove: () => { setManager(""); setPage(1); } },
     (from || to) && { key: "dt", label: from && to ? `${day(from)} to ${day(to)}` : from ? `From ${day(from)}` : `Until ${day(to)}`, remove: () => { setFrom(""); setTo(""); setPage(1); } },
+    visitor && { key: "vt", label: VISITOR_OPTIONS.find((o) => o.value === visitor)?.label ?? "Visitors", remove: () => { setVisitor(""); setPage(1); } },
     search && { key: "q", label: `"${search}"`, remove: () => { setQ(""); setSearch(""); setPage(1); } },
   ].filter(Boolean) as { key: string; label: string; remove: () => void }[];
   const total = leads.data?.total;
@@ -90,11 +94,11 @@ export default function LeadHistory() {
         action={<Button variant="secondary" loading={exporting} onClick={() => void runExport()}><Download className="size-4" aria-hidden />{exporting ? "Preparing…" : "Export CSV"}</Button>} />
 
       <Card className="overflow-hidden">
-        <div className="border-b border-line" role="search">
+        <div data-tour="leads-toolbar" className="border-b border-line" role="search">
           <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
             <SearchField value={q} onChange={setQ} label="Search check-ins" placeholder="Search name, email or phone" />
-            <FilterPopover count={filterCount} onOpen={() => setDraft({ subBrand, manager, from, to })} onApply={applyFilters} onReset={() => setDraft(EMPTY)}
-              resetDisabled={!draft.subBrand && !draft.manager && !draft.from && !draft.to}>
+            <FilterPopover count={filterCount} onOpen={() => setDraft({ subBrand, manager, from, to, visitor })} onApply={applyFilters} onReset={() => setDraft(EMPTY)}
+              resetDisabled={!draft.subBrand && !draft.manager && !draft.from && !draft.to && !draft.visitor}>
               <PanelField label="Sub-brand">
                 <Combobox ariaLabel="Filter by sub-brand" size="default" className="w-full" value={draft.subBrand} onChange={(v) => setDraft((d) => ({ ...d, subBrand: v }))} allLabel="All sub-brands"
                   options={subBrands.data?.map((x) => ({ value: x.id, label: x.name, group: x.brand.name, display: `${x.name} · ${x.brand.name}` })) ?? []} />
@@ -105,6 +109,9 @@ export default function LeadHistory() {
                     options={managers.data?.map((u) => ({ value: u.id, label: u.full_name })) ?? []} />
                 </PanelField>
               )}
+              <PanelField label="Visitors">
+                <Combobox ariaLabel="Filter by visitor type" size="default" className="w-full" value={draft.visitor} onChange={(v) => setDraft((d) => ({ ...d, visitor: v }))} allLabel="All visitors" options={VISITOR_OPTIONS} />
+              </PanelField>
               <div className="grid grid-cols-2 gap-3">
                 <PanelField label="From"><input type="date" value={draft.from} max={draft.to || undefined} onChange={(e) => setDraft((d) => ({ ...d, from: e.target.value }))} className={dateCls} /></PanelField>
                 <PanelField label="To"><input type="date" value={draft.to} min={draft.from || undefined} onChange={(e) => setDraft((d) => ({ ...d, to: e.target.value }))} className={dateCls} /></PanelField>
@@ -114,7 +121,7 @@ export default function LeadHistory() {
           <FilterChips chips={chips} onClear={clear} />
         </div>
 
-        <Table label="Check-ins" min="64rem" busy={leads.isFetching && !leads.isLoading}>
+        <Table tour="leads-table" label="Check-ins" min="64rem" busy={leads.isFetching && !leads.isLoading}>
           <thead><tr>
             <Th>Visitor</Th>
             <Th>Phone</Th>
@@ -137,11 +144,12 @@ export default function LeadHistory() {
                 return (
                   <tr key={l.id} tabIndex={0} aria-label={`View check-in for ${l.full_name}`}
                     className="group cursor-pointer"
+                    data-flag={l.repeat_count ? "repeat" : undefined}
                     onClick={() => setSelected(l)} onKeyDown={(e) => { if (e.key === "Enter") setSelected(l); }}>
                     <Td><div className="flex items-center gap-3">
                       {l.has_photo ? <img src={`/api/v1/leads/${l.id}/photo`} alt="" loading="lazy" className="size-10 shrink-0 rounded-full object-cover" />
                         : <span className="grid size-10 shrink-0 place-items-center rounded-full bg-tint font-display text-sm font-bold text-deep">{initials(l.full_name)}</span>}
-                      <div className="min-w-0"><p className="truncate font-semibold text-ink">{l.full_name}</p>
+                      <div className="min-w-0"><p className="flex items-center gap-2 font-semibold text-ink"><span className="truncate">{l.full_name}</span>{!!l.repeat_count && <RepeatBadge n={l.repeat_count} />}</p>
                         <p className="truncate text-xs text-muted-foreground">{l.email}</p>
                         </div></div></Td>
                     <Td className="tabular-nums">{l.phone}</Td>
@@ -230,6 +238,8 @@ function LeadSheet({ lead, items, onSelect, onClose }:
             </div>
           </div>
 
+          {!!l.repeat_count && <RepeatNotice lead={l} />}
+
           <Section title="Contact">
             <D k="Email" icon={Mail}><a className="link break-all" href={`mailto:${l.email}`}>{l.email}</a></D>
             <D k="Phone" icon={Phone}><a className="link tabular-nums" href={`tel:${l.phone}`}>{l.phone}</a></D>
@@ -251,6 +261,43 @@ function LeadSheet({ lead, items, onSelect, onClose }:
         </div>
       )}
     </Sheet>
+  );
+}
+
+/** Amber "visited before" tag shown wherever a check-in appears. */
+export const RepeatBadge = ({ n }: { n: number }) => (
+  <span title={`${n} earlier ${n === 1 ? "visit" : "visits"} by the same person (same phone or email) at this sub-brand`}
+    className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber/25 px-2 py-0.5 text-xs font-semibold text-warning ring-1 ring-amber/50 ring-inset">
+    <Repeat className="size-3.5" aria-hidden />Repeat {n > 1 ? `×${n + 1}` : "visit"}
+  </span>
+);
+
+/** Banner + earlier visits for a returning visitor. Matches on phone, then filters out this check-in. */
+function RepeatNotice({ lead }: { lead: Lead }) {
+  const earlier = useQuery({
+    queryKey: ["leads", "earlier", lead.id],
+    queryFn: () => get<Page<Lead>>("/leads", { q: lead.phone, sub_brand_id: lead.sub_brand.id, page_size: 8 }),
+  });
+  const rows = earlier.data?.items.filter((x) => x.id !== lead.id && x.created_at < lead.created_at) ?? [];
+  const n = lead.repeat_count ?? 0;
+  return (
+    <section aria-label="Repeat visitor" className="rounded-xl border border-amber/60 bg-amber/15 p-4 text-sm">
+      <p className="flex items-center gap-2 font-semibold text-warning"><Repeat className="size-4" aria-hidden />Repeat visitor: visit {n + 1}</p>
+      <p className="mt-1 text-muted-foreground">
+        {lead.full_name} has checked in to {lead.sub_brand.name} {n} earlier {n === 1 ? "time" : "times"}{lead.last_visit_at ? `, most recently ${fmtDateTime(lead.last_visit_at)}` : ""}.
+        Matched by phone or email.
+      </p>
+      {rows.length > 0 && (
+        <ul className="mt-3 divide-y divide-amber/40 rounded-lg bg-card/70 ring-1 ring-amber/40 ring-inset">
+          {rows.map((x) => (
+            <li key={x.id} className="flex items-center justify-between gap-3 px-3 py-2">
+              <span className="min-w-0 truncate">{x.reason || "No reason given"}</span>
+              <time className="shrink-0 text-xs text-muted-foreground tabular-nums" dateTime={x.created_at}>{fmtDateTime(x.created_at)}</time>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 

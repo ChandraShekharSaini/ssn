@@ -65,6 +65,7 @@ const routes: RouteObject[] = [
       { path: "/sub-brands", ...page(() => import("../features/sub-brands/SubBrands"), "admin") },
       { path: "/team", ...page(() => import("../features/team/Team"), "sub_brand_admin") },
       { path: "/audit", ...page(() => import("../features/audit/AuditLogs"), "admin") },
+      { path: "/guide", ...page(() => import("../features/guide/Guide")) },
       { path: "/profile", ...page(() => import("../pages/Profile")) },
       { path: "/unauthorized", element: <Unauthorized /> },
     ],

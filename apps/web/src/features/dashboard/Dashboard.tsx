@@ -79,7 +79,7 @@ export default function Dashboard() {
           <h1>{greeting()}, {user?.full_name.split(" ")[0]}</h1>
           <p className="mt-2 text-sm text-muted-foreground">{today} · {SCOPE_NOTE[user?.role ?? "super_admin"]}</p>
         </div>
-        <div className="grid grid-flow-col gap-1 rounded-full border border-line bg-ground p-1" role="group" aria-label="Date range">
+        <div data-tour="dash-range" className="grid grid-flow-col gap-1 rounded-full border border-line bg-ground p-1" role="group" aria-label="Date range">
           {RANGES.map((n) => (
             <button key={n} onClick={() => setDays(n)} aria-pressed={days === n}
               className={cn("min-h-9 rounded-ctl px-4 text-sm font-medium transition-colors",
@@ -129,7 +129,7 @@ export default function Dashboard() {
                     <li key={l.id} className="flex items-center gap-3 px-5 py-3">
                       <span className="grid size-9 shrink-0 place-items-center rounded-full bg-tint font-display text-xs font-bold text-deep" aria-hidden>{initials(l.full_name)}</span>
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-medium">{l.full_name}</p>
+                        <p className="flex items-center gap-2 text-sm font-medium"><span className="truncate">{l.full_name}</span>{!!l.repeat_count && <span className="shrink-0 rounded-full bg-amber/25 px-2 py-0.5 text-xs font-semibold text-warning">Repeat</span>}</p>
                         <p className="flex items-center gap-2 truncate text-xs text-muted-foreground">
                           <i className="size-2 shrink-0 rounded-sm" style={{ background: subColor(l.sub_brand.name) }} />{l.sub_brand.name} · {l.assigned_manager.full_name}
                         </p>

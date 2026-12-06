@@ -43,7 +43,7 @@ def recipients(db: Session, lead: Lead, sb: SubBrand) -> dict[uuid.UUID, str]:
     return {uid: why for uid, why in out.items() if uid in active}
 
 
-def notify_check_in(db: Session, lead: Lead) -> int:
+def notify_check_in(db: Session, lead: Lead, repeat_count: int = 0) -> int:
     """Create the notifications for a new check-in and push them. Returns how many people were notified."""
     sb = db.get(SubBrand, lead.sub_brand_id)
     if sb is None:
@@ -54,10 +54,13 @@ def notify_check_in(db: Session, lead: Lead) -> int:
     manager = lead.assignee.full_name
     rows: list[Notification] = []
     for uid, why in who.items():
+        again = f" (visit {repeat_count + 1})" if repeat_count else ""
         if why == "assignee":
-            title, body = f"{lead.full_name} is here to see you", f"{sb.name}: {lead.reason}"
+            title = f"{lead.full_name} is back to see you{again}" if repeat_count else f"{lead.full_name} is here to see you"
+            body = f"{sb.name}: {lead.reason}"
         else:
-            title, body = f"New check-in at {sb.name}", f"{lead.full_name} for {manager}: {lead.reason}"
+            title = f"Returning visitor at {sb.name}{again}" if repeat_count else f"New check-in at {sb.name}"
+            body = f"{lead.full_name} for {manager}: {lead.reason}"
         rows.append(Notification(user_id=uid, kind="check_in", title=title[:200], body=body[:500], url="/check-ins", lead_id=lead.id))
     db.add_all(rows)
     db.commit()

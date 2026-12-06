@@ -10,11 +10,11 @@ import { Loader } from "./loader";
  * when more content sits off-screen. Keyboard users can focus the region and scroll with the arrow keys.
  */
 /** `busy`: a refetch (page, filter, sort) is in flight. The old rows stay visible but dimmed, with a loader on top. */
-export function Table({ children, label = "Table", min = "48rem", stickyFirst = true, busy = false }:
-  { children: ReactNode; label?: string; min?: string; stickyFirst?: boolean; busy?: boolean }) {
+export function Table({ children, label = "Table", min = "48rem", stickyFirst = true, busy = false, tour }:
+  { children: ReactNode; label?: string; min?: string; stickyFirst?: boolean; busy?: boolean; /** Anchor for the guided tour. */ tour?: string }) {
   const [scrolled, setScrolled] = useState(false);
   return (
-    <div role="region" aria-label={`${label}, scrolls horizontally`} tabIndex={0} data-scrolled={scrolled || undefined}
+    <div data-tour={tour} role="region" aria-label={`${label}, scrolls horizontally`} tabIndex={0} data-scrolled={scrolled || undefined}
       onScroll={(e) => setScrolled(e.currentTarget.scrollLeft > 0)}
       aria-busy={busy || undefined} className={cn("table-scroll relative", stickyFirst && "table-sticky")}>
       <table className={cn("w-full text-left text-sm transition-opacity duration-150", busy && "pointer-events-none opacity-50")} style={{ minWidth: min }}>{children}</table>
@@ -63,7 +63,7 @@ export function Pagination({ page, pageSize, total, onPage }:
 }
 
 export const PageHeader = ({ title, description, action }: { title: string; description?: string; action?: ReactNode }) => (
-  <div className="flex flex-wrap items-end justify-between gap-3 border-b border-line pb-5">
+  <div data-tour="page-header" className="flex flex-wrap items-end justify-between gap-3 border-b border-line pb-5">
     <div><h1 className="break-words">{title}</h1>
       {description && <p className="mt-1 max-w-prose text-sm text-muted-foreground">{description}</p>}</div>
     {action}

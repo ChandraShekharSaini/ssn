@@ -77,3 +77,8 @@ class LeadOut(BaseModel):
     assigned_manager: PersonRef
     registered_by: PersonRef | None  # None = public form
     created_at: datetime
+    # Earlier check-ins by the same person (same phone or email) at the same sub-brand.
+    repeat_count: int = 0
+    last_visit_at: datetime | None = None
+    # True when this request was the same visit submitted twice, so no new check-in was made.
+    already_checked_in: bool = False

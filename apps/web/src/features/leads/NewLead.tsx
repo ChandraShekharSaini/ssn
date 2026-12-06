@@ -162,8 +162,11 @@ function Done({ lead, onNext }: { lead: Lead; onNext(): void }) {
       <Card>
         <div className="bg-hero px-6 py-10 text-center text-white sm:px-8">
           <span className="mx-auto grid size-16 place-items-center rounded-full bg-white/15 ring-1 ring-white/30 ring-inset"><CheckCircle2 className="size-9" aria-hidden /></span>
-          <h1 className="mt-4 text-balance text-white">You're checked in, {lead.full_name.split(" ")[0]}</h1>
-          <p className="mt-2 text-hero-soft">{lead.assigned_manager.full_name} has been notified and will meet you shortly.</p>
+          <h1 className="mt-4 text-balance text-white">
+            {lead.already_checked_in ? `You're already checked in, ${lead.full_name.split(" ")[0]}` : lead.repeat_count ? `Welcome back, ${lead.full_name.split(" ")[0]}` : `You're checked in, ${lead.full_name.split(" ")[0]}`}</h1>
+          <p className="mt-2 text-hero-soft">
+            {lead.already_checked_in ? `We found your check-in from a moment ago, so we haven't made a second one. ${lead.assigned_manager.full_name} already knows you're here.`
+              : `${lead.assigned_manager.full_name} has been notified and will meet you shortly.`}</p>
         </div>
         <div className="space-y-6 p-6 sm:p-8">
           <div className="flex items-center gap-4 rounded-2xl border border-blush bg-tint p-4">

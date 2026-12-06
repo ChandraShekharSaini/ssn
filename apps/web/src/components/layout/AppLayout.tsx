@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react";
-import { Building2, ChevronDown, ClipboardList, Download, LayoutDashboard, LogOut, Menu, Palette, PanelLeftClose, PanelLeftOpen, Plus, ScrollText, Search, Settings2, Share, ShieldCheck, Smartphone, UserCircle, Layers, Users, X } from "lucide-react";
+import { BookOpen, Building2, ChevronDown, ClipboardList, Download, LayoutDashboard, LogOut, Menu, Palette, PanelLeftClose, PanelLeftOpen, Plus, ScrollText, Search, Settings2, Share, ShieldCheck, Smartphone, UserCircle, Layers, Users, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../../features/auth/AuthContext";
@@ -13,6 +13,7 @@ import { Button, Popover, PopoverContent, PopoverTrigger, ThemeToggle } from "..
 import { CommandPalette } from "./CommandPalette";
 import { NotificationBell } from "../NotificationBell";
 import { Logo } from "./Logo";
+import { TOUR_EVENT, TOUR_PENDING_KEY, Tour } from "../Tour";
 
 type NavItem = { to: string; label: string; icon: LucideIcon; min: Role; /** Visible to exactly these roles (still subject to `min`). */ only?: Role[] };
 // `min` = lowest role that sees the entry; higher roles see it too. Empty groups are hidden.
@@ -30,6 +31,9 @@ const GROUPS: { id: string; label: string; items: NavItem[] }[] = [
   ] },
   { id: "insights", label: "Insights", items: [
     { to: "/audit", label: "Audit logs", icon: ScrollText, min: "admin" },
+  ] },
+  { id: "help", label: "Help", items: [
+    { to: "/guide", label: "Guide", icon: BookOpen, min: "receptionist" },
   ] },
 ];
 
@@ -60,6 +64,13 @@ export function AppLayout() {
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSE_KEY) === "1");
   const [closed, setClosed] = useState<string[]>(readClosed);
   const [searchOpen, setSearchOpen] = useState(false);
+  // The guided tour opens once after each sign-in, and again on request (Guide page).
+  const [tourOpen, setTourOpen] = useState(() => { try { return sessionStorage.getItem(TOUR_PENDING_KEY) === "1"; } catch { return false; } });
+  useEffect(() => {
+    const start = () => setTourOpen(true);
+    window.addEventListener(TOUR_EVENT, start);
+    return () => window.removeEventListener(TOUR_EVENT, start);
+  }, []);
   const app = useInstall();
   // One visible brand (everyone below super admin, or a single-brand platform) brands the whole shell.
   const brands = useQuery({ queryKey: ["brands"], enabled: !!user, staleTime: 5 * 60_000, queryFn: () => get<Brand[]>("/brands") });
@@ -110,18 +121,56 @@ export function AppLayout() {
   const pages = groups.flatMap((g) => g.items.map(({ to, label, icon }) => ({ to, label, icon })));
   const shortcut = typeof navigator !== "undefined" && /mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent) ? "⌘K" : "Ctrl K";
 
+  /** Phone tab bar: the two daily destinations, a raised "new check-in" action, one role-specific page and the menu. */
+  const BottomBar = () => {
+    const byPath = (p: string) => groups.flatMap((g) => g.items).find((n) => n.to === p);
+    const tab = (n: { to: string; label: string; icon: LucideIcon } | undefined) => n && (
+      <NavLink key={n.to} to={n.to} className={({ isActive }) => cn("flex min-h-14 flex-col items-center justify-center gap-1 rounded-2xl text-xs font-medium transition-colors", isActive ? "text-brand" : "text-muted-foreground")}>
+        {({ isActive }) => (<><span className={cn("grid h-8 w-14 place-items-center rounded-full transition-colors", isActive && "bg-tint")}><n.icon className="size-5" strokeWidth={isActive ? 2.25 : 2} aria-hidden /></span>{n.label}</>)}
+      </NavLink>
+    );
+    const fourth = byPath("/team") ?? { to: "/profile", label: "Profile", icon: UserCircle };
+    const canCreate = user?.role !== "manager";
+    return (
+      <nav aria-label="Quick navigation" className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
+        <div className={cn("mx-auto grid max-w-lg items-end px-2 pt-1", canCreate ? "grid-cols-5" : "grid-cols-4")}>
+          {tab(byPath("/dashboard"))}
+          {tab(byPath("/check-ins"))}
+          {canCreate && (
+            <Link to="/check-in" aria-label="New check-in" className="flex flex-col items-center gap-1 pb-1 text-xs font-medium text-muted-foreground">
+              <span className="-mt-5 grid size-14 place-items-center rounded-full bg-brand text-white shadow-lg ring-4 ring-card transition-transform active:scale-95"><Plus className="size-6" strokeWidth={2.5} aria-hidden /></span>New
+            </Link>
+          )}
+          {tab(fourth)}
+          <button type="button" onClick={() => setOpen(true)} aria-label="Open menu" className="flex min-h-14 flex-col items-center justify-center gap-1 text-xs font-medium text-muted-foreground">
+            <span className="grid h-8 w-14 place-items-center"><Menu className="size-5" aria-hidden /></span>More
+          </button>
+        </div>
+      </nav>
+    );
+  };
+
   /** `rail` = icon-only desktop state. The drawer is always full width. */
-  const renderSidebar = (rail: boolean) => (
+  const renderSidebar = (rail: boolean, mobile = false) => (
     <div className="flex h-full flex-col bg-card text-ink">
       <div className={cn("flex h-16 shrink-0 items-center", rail ? "justify-center" : "justify-between pl-4 pr-3")}>
         <Link to="/dashboard" aria-label={`${brand?.name ?? "SSA India"}, dashboard`}><Logo compact={rail} brand={brand} /></Link>
-        {!rail && (
+        {!rail && !mobile && (
           <button onClick={toggleCollapsed} aria-label="Collapse sidebar" aria-expanded
             className="btn btn-ghost btn-icon hidden lg:inline-flex">
             <PanelLeftClose className="size-5" aria-hidden />
           </button>
         )}
+        {mobile && <button onClick={() => setOpen(false)} aria-label="Close menu" className="btn btn-ghost btn-icon"><X className="size-5" aria-hidden /></button>}
       </div>
+      {mobile && (
+        <div className="mx-3 mb-2 flex items-center gap-3 rounded-2xl border border-line bg-ground p-3">
+          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-tint font-display text-sm font-bold text-deep" aria-hidden>{initials(user?.full_name ?? "")}</span>
+          <span className="min-w-0 flex-1 leading-tight"><span className="block truncate font-semibold">{user?.full_name}</span><span className="block truncate text-xs text-muted-foreground">{user && ROLE_LABEL[user.role]}</span></span>
+          <Link to="/profile" aria-label="Profile" className="btn btn-ghost btn-icon"><UserCircle className="size-5" aria-hidden /></Link>
+          <ThemeToggle />
+        </div>
+      )}
 
       <nav aria-label="Main" className="flex-1 space-y-4 overflow-y-auto px-3 py-2">
         {rail && (
@@ -131,7 +180,7 @@ export function AppLayout() {
           </button>
         )}
         {user?.role !== "sub_brand_admin" && user?.role !== "manager" && (
-          <Link to="/check-in" title={rail ? "New check-in" : undefined} aria-label="New check-in"
+          <Link to="/check-in" data-tour="new-checkin" title={rail ? "New check-in" : undefined} aria-label="New check-in"
             className={cn("btn btn-primary", rail ? "btn-icon mx-auto flex" : "w-full")}>
             {rail ? <Plus className="size-5" aria-hidden /> : "New check-in"}
           </Link>
@@ -150,7 +199,7 @@ export function AppLayout() {
                 <ul id={`grp-${g.id}`} className="space-y-1">
                   {g.items.map(({ to, label, icon: Icon }) => (
                     <li key={to}>
-                      <NavLink to={to} title={rail ? label : undefined} aria-label={rail ? label : undefined}
+                      <NavLink to={to} data-tour={`nav-${to}`} title={rail ? label : undefined} aria-label={rail ? label : undefined}
                         className={({ isActive }) => cn("flex min-h-11 items-center rounded-full border text-sm font-medium transition-colors",
                           rail ? "justify-center" : "gap-3 px-3",
                           isActive ? "border-brand bg-tint font-semibold text-deep" : "border-transparent text-muted-foreground hover:bg-ground hover:text-ink")}>
@@ -198,36 +247,36 @@ export function AppLayout() {
     <div className={cn("min-h-dvh lg:grid lg:transition-[grid-template-columns] lg:duration-300 lg:ease-[cubic-bezier(0.22,1,0.36,1)]",
       collapsed ? "lg:grid-cols-[5rem_1fr]" : "lg:grid-cols-[17rem_1fr]")}>
       <a href="#content" className="sr-only z-50 rounded-full bg-ink px-4 py-2 text-sm text-ground focus:not-sr-only focus:fixed focus:top-2 focus:left-2">Skip to content</a>
-      <aside className="sticky top-0 hidden h-screen overflow-hidden border-r border-line lg:block">{renderSidebar(collapsed)}</aside>
+      <aside data-tour="sidebar" className="sticky top-0 hidden h-screen overflow-hidden border-r border-line lg:block">{renderSidebar(collapsed)}</aside>
       {open && (
-        <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
+        <div className="fixed inset-0 z-40 flex justify-end lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
           <button className="absolute inset-0 bg-ink/50" aria-label="Close menu" onClick={() => setOpen(false)} />
-          <aside className="relative h-full w-72 max-w-[85vw] shadow-xl">{renderSidebar(false)}</aside>
+          <aside className="relative h-full w-80 max-w-[88vw] shadow-xl">{renderSidebar(false, true)}</aside>
         </div>
       )}
       <div className="min-w-0">
         <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-line bg-card px-(--page-pad)">
-          <button className="btn btn-ghost btn-icon shrink-0 lg:hidden" onClick={() => setOpen(!open)} aria-label="Toggle menu" aria-expanded={open}>
-            {open ? <X className="size-5" /> : <Menu className="size-5" />}
-          </button>
+          <Link to="/dashboard" aria-label={`${brand?.name ?? "SSA India"}, dashboard`} className="shrink-0 lg:hidden"><Logo brand={brand} /></Link>
 
-          <button type="button" onClick={() => setSearchOpen(true)} aria-label="Search" aria-keyshortcuts="Control+K Meta+K"
-            className="group flex min-h-11 min-w-0 max-w-xl flex-1 items-center gap-3 rounded-full border border-line bg-ground px-4 text-left shadow-xs transition-all duration-150 hover:border-field focus-visible:border-brand focus-visible:ring-4 focus-visible:ring-brand/12 focus-visible:outline-none">
+          <button type="button" data-tour="search" onClick={() => setSearchOpen(true)} aria-label="Search" aria-keyshortcuts="Control+K Meta+K"
+            className="group hidden min-h-11 min-w-0 max-w-xl flex-1 items-center gap-3 lg:flex rounded-full border border-line bg-ground px-4 text-left shadow-xs transition-all duration-150 hover:border-field focus-visible:border-brand focus-visible:ring-4 focus-visible:ring-brand/12 focus-visible:outline-none">
             <Search className="size-5 shrink-0 text-muted-foreground" aria-hidden />
             <span className="min-w-0 flex-1 truncate text-muted-foreground/80">Search check-ins, people, sub-brands…</span>
             <kbd className="hidden shrink-0 rounded-md border border-line bg-card px-1.5 py-0.5 font-sans text-xs text-muted-foreground sm:block" aria-hidden>{shortcut}</kbd>
           </button>
 
           <div className="ml-auto flex items-center gap-2">
-            <span className="hidden min-h-11 items-center gap-2 rounded-full border border-line bg-card px-4 text-sm font-medium md:inline-flex">
+            <button type="button" onClick={() => setSearchOpen(true)} aria-label="Search" className="btn btn-ghost btn-icon lg:hidden"><Search className="size-5" aria-hidden /></button>
+            <span className="hidden min-h-11 items-center gap-2 rounded-full border border-line bg-card px-4 text-sm font-medium lg:inline-flex">
               <ShieldCheck className="size-4.5 text-brand" aria-hidden />{user && ROLE_LABEL[user.role]}
             </span>
-            <ThemeToggle />
+            <span className="hidden lg:inline-flex"><ThemeToggle /></span>
             <NotificationBell />
+            <button type="button" onClick={() => setOpen(true)} aria-label="Open menu" aria-expanded={open} className="btn btn-ghost btn-icon lg:hidden"><Menu className="size-5" aria-hidden /></button>
             <Popover>
               <PopoverTrigger asChild>
-                <button type="button" aria-label="Account menu"
-                  className="inline-flex min-h-11 items-center gap-2 rounded-full pl-1 pr-3 transition-colors hover:bg-ground data-[state=open]:bg-ground">
+                <button type="button" data-tour="account" aria-label="Account menu"
+                  className="hidden min-h-11 items-center gap-2 rounded-full pl-1 pr-3 transition-colors hover:bg-ground data-[state=open]:bg-ground lg:inline-flex">
                   <span className="grid size-9 place-items-center rounded-full bg-tint font-display text-sm font-bold text-deep">{initials(user?.full_name ?? "")}</span>
                   <span className="hidden max-w-32 truncate text-sm font-medium sm:block">{user?.full_name.split(" ")[0]}</span>
                   <ChevronDown className="size-4 text-muted-foreground" aria-hidden />
@@ -246,8 +295,10 @@ export function AppLayout() {
             </Popover>
           </div>
         </header>
+        <BottomBar />
         <CommandPalette open={searchOpen} onOpenChange={setSearchOpen} pages={pages} />
-        <main id="content" className="w-full min-w-0 px-(--page-pad) py-6 md:py-(--page-pad)"><div className="page-stack"><Outlet /></div></main>
+        {user && <Tour user={user} open={tourOpen} onClose={() => setTourOpen(false)} />}
+        <main id="content" className="w-full min-w-0 px-(--page-pad) py-6 max-lg:pb-[calc(6rem+env(safe-area-inset-bottom))] md:py-(--page-pad)"><div className="page-stack"><Outlet /></div></main>
       </div>
     </div>
   );

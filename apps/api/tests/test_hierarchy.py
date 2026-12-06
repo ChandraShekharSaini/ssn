@@ -6,6 +6,16 @@ creates its own uniquely named brands/users, so it is safe to re-run on the same
 import os
 import uuid
 
+import itertools as _it
+
+_n = _it.count(int(__import__("time").time()) % 1_000_000 * 10)
+
+
+def _phone() -> str:
+    """A different valid Indian mobile each call: the same phone or email within minutes is (rightly) treated as a duplicate check-in."""
+    return f"+919{next(_n) % 1_000_000_000:09d}"
+
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -70,7 +80,7 @@ def world():
     tc = TestClient(app)
     for k in ("A1", "A2", "B1"):
         r = tc.post("/api/v1/leads", headers={"Idempotency-Key": f"hier-{tag}-{k}"}, json={
-            "full_name": f"Visitor {k}", "email": f"v{k}.{tag}@x.io", "phone": "+919820012345",
+            "full_name": f"Visitor {k}", "email": f"v{k}.{tag}@x.io", "phone": _phone(),
             "sub_brand_id": str(ids[f"sb{k}"]), "reason": "Hierarchy test"})
         assert r.status_code == 201, r.text
     return {"app": app, "tag": tag, "ids": ids,
@@ -209,7 +219,7 @@ def _post_lead(world, sub_brand_key: str, tag_suffix: str):
     r = TestClient(world["app"]).post(
         "/api/v1/leads", headers={"Idempotency-Key": f"rr-{world['tag']}-{tag_suffix}"}, json={
             "full_name": f"Rotation {tag_suffix}", "email": f"rr{tag_suffix}.{world['tag']}@x.io",
-            "phone": "+919820012345", "sub_brand_id": str(world["ids"][sub_brand_key]), "reason": "Rotation test"})
+            "phone": _phone(), "sub_brand_id": str(world["ids"][sub_brand_key]), "reason": "Rotation test"})
     assert r.status_code == 201, r.text
     return r.json()["data"]["assigned_manager"]["id"]
 

@@ -362,3 +362,7 @@
 .org > ul { padding-top: 0; }
 .org > ul > li { padding-top: 0; }
 .org > ul > li::before, .org > ul > li::after { display: none; }
+
+/* Flagged rows (repeat visitors): a soft amber wash across the whole row, including the pinned first column */
+.table-scroll tbody tr[data-flag] > td { background: color-mix(in oklab, var(--amber) 13%, var(--card)); }
+.table-scroll tbody tr[data-flag]:hover > td { background: color-mix(in oklab, var(--amber) 22%, var(--card)); }

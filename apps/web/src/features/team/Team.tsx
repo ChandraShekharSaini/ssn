@@ -69,7 +69,7 @@ export default function Team() {
     <>
       <PageHeader title="Team" description={me ? DESCRIPTION[me.role] : ""}
         action={<Button onClick={() => setEditing("new")}><Plus className="size-4" />New user</Button>} />
-      <div className="grid w-fit grid-flow-col gap-1 rounded-full border border-line bg-ground p-1" role="group" aria-label="Team view">
+      <div data-tour="team-view" className="grid w-fit grid-flow-col gap-1 rounded-full border border-line bg-ground p-1" role="group" aria-label="Team view">
         {([["chart", "Chart", Network], ["table", "Table", Table2]] as const).map(([v, label, Icon]) => (
           <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)}
             className={cn("inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors",

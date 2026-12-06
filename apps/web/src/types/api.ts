@@ -19,6 +19,10 @@ export interface Brand { id: string; name: string; description: string | null; l
 export interface Lead {
   id: string; full_name: string; email: string; phone: string; reason: string; has_photo: boolean; brand: Ref; sub_brand: Ref;
   assigned_manager: Person; registered_by: Person | null; created_at: string;
+  /** Earlier check-ins by the same person (same phone or email) at the same sub-brand. */
+  repeat_count?: number; last_visit_at?: string | null;
+  /** The same visit was submitted twice, so no new check-in was made. */
+  already_checked_in?: boolean;
 }
 export interface Page<T> { items: T[]; total: number; page: number; page_size: number }
 export interface AssigneePreview { sub_brand: Ref; brand: Ref; assigned_manager: Person }

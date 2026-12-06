@@ -25,9 +25,10 @@ def filters(
     sub_brand_id: uuid.UUID | None = None, assigned_user_id: uuid.UUID | None = None,
     created_by: uuid.UUID | None = None, date_from: datetime | None = None,
     date_to: datetime | None = None, sort: str = Query("desc", pattern="^(asc|desc)$"),
+    repeat: bool | None = None,
 ) -> LeadFilters:
     return LeadFilters(q, brand_id, sub_brand_id, assigned_user_id, created_by,
-                       date_from, date_to, sort == "desc")
+                       date_from, date_to, sort == "desc", repeat)
 
 
 _create_limiter = SlidingWindow(get_settings().public_lead_rate_limit_per_minute, 60)
@@ -38,10 +39,12 @@ def create_lead(body: LeadCreate, request: Request, db: Db, response: Response,
                 idempotency_key: IdemKey):
     """Public: the reception form needs no login. Protected by rate limiting + idempotency."""
     _create_limiter.check(client_ip(request))
-    lead, created = service.create(db, None, body, idempotency_key)
+    lead, created, duplicate = service.create_checkin(db, None, body, idempotency_key)
     if not created:
-        response.status_code = 200  # replay of an earlier identical request
-    return ApiResponse(message="Checked in successfully", data=service.to_out(lead))
+        response.status_code = 200  # replay of an earlier identical request, or the same visit submitted twice
+    repeat = repository.repeat_info(db, [lead]).get(lead.id, (0, None))
+    return ApiResponse(message="You're already checked in" if duplicate else "Checked in successfully",
+                       data=service.to_out(lead, repeat, already=duplicate))
 
 
 public_router = APIRouter(prefix="/public/photos", tags=["public"])
@@ -65,7 +68,8 @@ Filters = Annotated[LeadFilters, Depends(filters)]
 def list_leads(user: CurrentUser, db: Db, f: Filters, page: int = Query(1, ge=1),
                page_size: int = Query(20, ge=1, le=100)):
     rows, total = repository.search(db, user, f, page, page_size)
-    return ApiResponse(data=Page(items=[service.to_out(r) for r in rows], total=total,
+    info = repository.repeat_info(db, rows)
+    return ApiResponse(data=Page(items=[service.to_out(r, info.get(r.id, (0, None))) for r in rows], total=total,
                                  page=page, page_size=page_size))
 
 
@@ -78,4 +82,5 @@ def get_lead_photo(lead_id: uuid.UUID, user: CurrentUser, db: Db):
 
 @router.get("/{lead_id}", response_model=ApiResponse[LeadOut])
 def get_lead(lead_id: uuid.UUID, user: CurrentUser, db: Db):
-    return ApiResponse(data=service.to_out(service.get(db, user, lead_id)))
+    lead = service.get(db, user, lead_id)
+    return ApiResponse(data=service.to_out(lead, repository.repeat_info(db, [lead]).get(lead.id, (0, None))))

@@ -32,6 +32,10 @@ class Settings(BaseSettings):
     vapid_private_key: SecretStr | None = None
     vapid_subject: str = "mailto:admin@example.com"
 
+    # A visitor (same phone or email) checking in to the same sub-brand again inside this window is the
+    # same visit submitted twice: no second check-in is created. Later visits are kept and flagged as repeats.
+    duplicate_checkin_window_minutes: int = 15
+
     default_phone_region: str = "IN"
     app_timezone: str = "Asia/Kolkata"  # day/week/month boundaries on the dashboard
     login_rate_limit_attempts: int = 5

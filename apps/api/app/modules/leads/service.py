@@ -3,7 +3,7 @@ import logging
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, lazyload
 
@@ -12,6 +12,7 @@ from app.core.exceptions import BusinessRuleError, NotFoundError
 from app.modules.audit import service as audit
 from app.modules.brands.models import Brand
 from app.modules.leads import assignment, repository
+from app.modules.leads.repository import repeat_info
 from app.modules.leads.models import IdempotencyKey, Lead, LeadPhoto
 from app.modules.leads.schemas import LeadCreate, LeadOut
 from app.modules.notifications import service as notifications
@@ -19,7 +20,7 @@ from app.modules.sub_brands.models import SubBrand
 from app.modules.users.models import User
 
 
-def to_out(lead: Lead) -> LeadOut:
+def to_out(lead: Lead, repeat: tuple[int, datetime | None] = (0, None), already: bool = False) -> LeadOut:
     return LeadOut(
         id=lead.id, full_name=lead.full_name, email=lead.email, phone=lead.phone,
         reason=lead.reason, has_photo=lead.photo_id is not None,
@@ -27,7 +28,7 @@ def to_out(lead: Lead) -> LeadOut:
         sub_brand={"id": lead.sub_brand.id, "name": lead.sub_brand.name},
         assigned_manager={"id": lead.assignee.id, "full_name": lead.assignee.full_name},
         registered_by=({"id": lead.creator.id, "full_name": lead.creator.full_name} if lead.creator else None),
-        created_at=lead.created_at,
+        created_at=lead.created_at, repeat_count=repeat[0], last_visit_at=repeat[1], already_checked_in=already,
     )
 
 
@@ -47,15 +48,32 @@ def _lock(db: Session, model, pk: uuid.UUID, *, write: bool = False):
 
 def create(db: Session, actor: User | None, data: LeadCreate, idempotency_key: str) -> tuple[Lead, bool]:
     """Returns (lead, created). created=False means an earlier identical request was replayed."""
+    lead, created, _ = create_checkin(db, actor, data, idempotency_key)
+    return lead, created
+
+
+def create_checkin(db: Session, actor: User | None, data: LeadCreate, idempotency_key: str,
+                   *, dedupe: bool = True) -> tuple[Lead, bool, bool]:
+    """Returns (lead, created, duplicate). duplicate=True: the same person checked in to this sub-brand
+    moments ago, so that earlier check-in is returned and nobody is notified a second time."""
     req_hash = _request_hash(data)
 
     existing = _replay(db, idempotency_key, req_hash)
     if existing:
-        return existing, False
+        return existing, False, False
 
     sb = _lock(db, SubBrand, data.sub_brand_id, write=True)
     if sb is None:
         raise NotFoundError("Sub-brand not found")
+    if dedupe:
+        recent = db.scalars(
+            select(Lead).where(
+                Lead.sub_brand_id == sb.id, or_(Lead.phone == data.phone, Lead.email == data.email),
+                Lead.created_at >= datetime.now(UTC) - timedelta(minutes=get_settings().duplicate_checkin_window_minutes))
+            .order_by(Lead.created_at.desc()).limit(1)).unique().first()
+        if recent is not None:
+            db.rollback()  # release the sub-brand lock; nothing was changed
+            return recent, False, True
     brand = _lock(db, Brand, sb.brand_id)
     if not sb.is_active:
         raise BusinessRuleError("This sub-brand is inactive")
@@ -83,17 +101,17 @@ def create(db: Session, actor: User | None, data: LeadCreate, idempotency_key: s
         db.rollback()
         existing = _replay(db, idempotency_key, req_hash)
         if existing:
-            return existing, False
+            return existing, False, False
         raise
     audit.record(db, actor.id if actor else None, "lead.create", "lead", lead.id, sub_brand_id=str(sb.id))
     db.commit()
     db.refresh(lead)
     try:  # best effort: telling the team must never fail a visitor's check-in
-        notifications.notify_check_in(db, lead)
+        notifications.notify_check_in(db, lead, repeat_count=repeat_info(db, [lead]).get(lead.id, (0, None))[0])
     except Exception:  # noqa: BLE001
         db.rollback()
         logging.getLogger(__name__).exception("Check-in notifications failed")
-    return lead, True
+    return lead, True, False
 
 
 def _replay(db: Session, key: str, req_hash: str) -> Lead | None:

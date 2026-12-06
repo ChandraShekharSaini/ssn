@@ -54,6 +54,7 @@ def summary(db: Session, user: User, date_from: date | None, date_to: date | Non
              for d in (date_from + timedelta(days=i) for i in range((date_to - date_from).days + 1))]
 
     recent = db.scalars(repository.scoped(user).order_by(Lead.created_at.desc()).limit(8)).unique().all()
+    info = repository.repeat_info(db, list(recent))
     return DashboardSummary(
         total_leads=total, leads_today=t_day, leads_this_week=t_week, leads_this_month=t_month,
         range_leads=range_total, date_from=date_from, date_to=date_to,
@@ -64,7 +65,7 @@ def summary(db: Session, user: User, date_from: date | None, date_to: date | Non
                 User.role == Role.manager,
                 User.sub_brand_id.in_(select(SubBrand.id).where(*sb_scope)))) or 0,
         by_brand=by_brand, by_sub_brand=by_sub, by_manager=by_mgr, daily=daily,
-        recent=[leads.to_out(r) for r in recent],
+        recent=[leads.to_out(r, info.get(r.id, (0, None))) for r in recent],
     )
 
 

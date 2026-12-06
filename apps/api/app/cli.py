@@ -17,6 +17,7 @@ from app.modules.brands.schemas import BrandCreate
 from app.modules.leads import service as leads
 from app.modules.leads.models import IdempotencyKey, Lead
 from app.modules.leads.schemas import LeadCreate
+from app.modules.notifications.models import Notification
 from app.modules.sub_brands import service as sub_brands
 from app.modules.sub_brands.models import SubBrand
 from app.modules.sub_brands.schemas import SubBrandCreate
@@ -93,6 +94,8 @@ def _purge_seed_leads(db, sub_ids: dict[str, object]) -> int:
         ).all())
     if not lead_ids:
         return 0
+    # Their alerts go too, so re-seeding doesn't leave orphaned notifications in everyone's bell.
+    db.execute(delete(Notification).where(Notification.lead_id.in_(lead_ids)))
     # Idempotency keys cascade from leads; mop up any leftover seed-* keys too.
     n = db.execute(delete(Lead).where(Lead.id.in_(lead_ids))).rowcount
     db.execute(delete(IdempotencyKey).where(IdempotencyKey.key.like("seed-%")))
@@ -119,6 +122,75 @@ def _valid_phone(rng: random.Random) -> str:
     # 98xxxxxx / 99xxxxxx / 97xxxxxx are reliably valid under the IN numbering plan.
     prefix = rng.choice([97, 98, 99])
     return f"+91{prefix}{rng.randint(10000000, 99999999)}"
+
+
+# Returning visitors, so the repeat-visit flags, filter and alerts have something to show.
+# (name, visits). Visits are on different days, except the "same day" pair below.
+REPEAT_VISITORS = {
+    "Moon & Baker": [("Priya Nair", 5), ("Rahul Mehta", 4), ("Anita Desai", 3), ("Vikram Shah", 3),
+                     ("Neha Kulkarni", 2), ("Sanjay Rao", 2), ("Meera Iyer", 2), ("Karan Malhotra", 2)],
+    "Tentuff": [("Arjun Reddy", 4), ("Kavita Joshi", 3), ("Imran Qureshi", 3),
+                ("Sneha Pillai", 2), ("Rohit Bansal", 2), ("Pooja Menon", 2)],
+}
+
+
+def seed_repeat_visitors(db, sub_ids: dict[str, object], receptionists: dict[str, list[User]] | None = None,
+                         days: int = 30) -> dict[str, int]:
+    """The same person (same phone and email) checking in to the same sub-brand on several days, plus the
+    awkward cases: the same phone with a new email, the same email with a new phone, and two visits on one
+    day hours apart. Duplicate protection is off here because every row is created "now" and back-dated."""
+    tz = ZoneInfo(get_settings().app_timezone)
+    now_local = datetime.now(tz)
+    receptionists = receptionists or {}
+    made: dict[str, int] = {}
+    for name, visitors in REPEAT_VISITORS.items():
+        sub_id = sub_ids.get(name)
+        if sub_id is None:
+            continue
+        slug = name.lower().replace(" ", "-")
+        desk = list(receptionists.get(name, []))
+        rng = random.Random(f"repeat:{name}:{days}")
+        n = 0
+        for v, (person, visits) in enumerate(visitors):
+            handle = person.lower().replace(" ", ".")
+            email, phone = f"{handle}.{slug}@example.com", _valid_phone(rng)
+            span = max(visits + 2, days)
+            offsets = sorted(rng.sample(range(0, span, 2 if span >= visits * 2 else 1), visits), reverse=True)  # oldest first, days apart
+            for k, day in enumerate(offsets):
+                when = _business_moment(rng, now_local, min(day, days - 1))
+                this_email, this_phone, this_name = email, phone, person
+                if v == 1 and k == visits - 1:      # same phone, new email on the latest visit
+                    this_email = f"{handle}.work.{slug}@example.com"
+                if v == 2 and k == visits - 1:      # same email, new phone
+                    this_phone = _valid_phone(rng)
+                if v == 3 and k > 0:                # same person, name typed differently
+                    this_name = f"{person.split()[0]} {person.split()[1][0]}."
+                actor = desk[(v + k) % len(desk)] if desk and rng.random() < 0.5 else None
+                lead, created = leads.create_checkin(
+                    db, actor,
+                    LeadCreate(full_name=this_name, email=this_email, phone=this_phone,
+                               reason=rng.choice(REASONS.get(name, GENERIC_REASONS)), sub_brand_id=sub_id),
+                    f"seed-demo-repeat-{slug}-{v:02d}-{k}", dedupe=False)[:2]
+                if created:
+                    db.execute(update(Lead).where(Lead.id == lead.id).values(created_at=when))
+                    db.commit()
+                    n += 1
+            if v == 0:  # a same-day return: morning visit, then back in the afternoon
+                for k, hour in enumerate((10, 16)):
+                    when = now_local.replace(hour=hour, minute=15 + k, second=0, microsecond=0) - timedelta(days=1)
+                    if when.weekday() >= 5:
+                        when -= timedelta(days=when.weekday() - 4)
+                    lead, created, _ = leads.create_checkin(
+                        db, None,
+                        LeadCreate(full_name=person, email=email, phone=phone, reason=rng.choice(REASONS.get(name, GENERIC_REASONS)), sub_brand_id=sub_id),
+                        f"seed-demo-repeat-{slug}-sameday-{k}", dedupe=False)
+                    if created:
+                        db.execute(update(Lead).where(Lead.id == lead.id).values(created_at=when.astimezone(UTC)))
+                        db.commit()
+                        n += 1
+        made[name] = n
+    return made
+
 
 
 def seed_demo_leads(
@@ -175,6 +247,8 @@ def seed_demo_leads(
                 db.commit()
                 made += 1
         created_by_sub[name] = made
+    for name, n in seed_repeat_visitors(db, sub_ids, receptionists, days).items():
+        created_by_sub[name] = created_by_sub.get(name, 0) + n
     return created_by_sub
 
 

@@ -2,8 +2,8 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import Select, func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy import Select, and_, exists, func, or_, select
+from sqlalchemy.orm import Session, aliased
 
 from app.core.access import sub_brand_scope
 from app.modules.leads.models import Lead
@@ -20,6 +20,29 @@ class LeadFilters:
     date_from: datetime | None = None
     date_to: datetime | None = None
     newest_first: bool = True
+    repeat: bool | None = None  # True = repeat visitors only, False = first visits only
+
+
+def earlier_visits(lead) -> Select:
+    """Earlier check-ins by the same person (same phone or email) at the same sub-brand as `lead`."""
+    prev = aliased(Lead)
+    return select(prev.id, prev.created_at).where(
+        prev.sub_brand_id == lead.sub_brand_id, prev.created_at < lead.created_at, prev.id != lead.id,
+        or_(prev.phone == lead.phone, prev.email == lead.email))
+
+
+def repeat_info(db: Session, leads: list[Lead]) -> dict[uuid.UUID, tuple[int, datetime | None]]:
+    """lead id -> (number of earlier visits, when the latest one was). One query for the whole page."""
+    if not leads:
+        return {}
+    prev = aliased(Lead)
+    cur = aliased(Lead)
+    rows = db.execute(
+        select(cur.id, func.count(prev.id), func.max(prev.created_at)).select_from(cur)
+        .join(prev, and_(prev.sub_brand_id == cur.sub_brand_id, prev.created_at < cur.created_at, prev.id != cur.id,
+                         or_(prev.phone == cur.phone, prev.email == cur.email)), isouter=True)
+        .where(cur.id.in_([lead.id for lead in leads])).group_by(cur.id))
+    return {i: (n, last) for i, n, last in rows}
 
 
 def scope_conditions(user: User) -> list:
@@ -53,6 +76,9 @@ def _apply(q: Select[tuple[Lead]], f: LeadFilters) -> Select[tuple[Lead]]:
     ):
         if val:
             q = q.where(col == val)
+    if f.repeat is not None:
+        e = exists(earlier_visits(Lead).with_only_columns(1))
+        q = q.where(e if f.repeat else ~e)
     if f.date_from:
         q = q.where(Lead.created_at >= f.date_from)
     if f.date_to:

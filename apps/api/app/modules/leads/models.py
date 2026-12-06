@@ -39,6 +39,9 @@ class Lead(Base):
         Index("ix_leads_created_by", "created_by"),
         Index("ix_leads_email", "email"),
         Index("ix_leads_phone", "phone"),
+        # "same visitor at the same sub-brand" lookups (duplicate guard, repeat visits)
+        Index("ix_leads_sub_brand_phone", "sub_brand_id", "phone"),
+        Index("ix_leads_sub_brand_email", "sub_brand_id", "email"),
     )
 
     id: Mapped[uuid.UUID] = pk()
