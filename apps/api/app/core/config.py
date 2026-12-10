@@ -36,6 +36,9 @@ class Settings(BaseSettings):
     # same visit submitted twice: no second check-in is created. Later visits are kept and flagged as repeats.
     duplicate_checkin_window_minutes: int = 15
 
+    # Where "Contact sales" writes to when a brand reaches its plan limit (SALES_EMAIL).
+    sales_email: str | None = None
+
     default_phone_region: str = "IN"
     app_timezone: str = "Asia/Kolkata"  # day/week/month boundaries on the dashboard
     login_rate_limit_attempts: int = 5

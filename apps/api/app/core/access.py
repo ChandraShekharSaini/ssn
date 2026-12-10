@@ -1,8 +1,8 @@
-"""Row-level scoping for the role hierarchy (super_admin > admin > sub_brand_admin > manager > receptionist).
+"""Row-level scoping for the role hierarchy (super_admin > admin > sub_brand_admin > manager).
 
 Every helper returns SQLAlchemy conditions to AND onto a query, so listing, detail, export
 and dashboard share one definition of "what this user may see" and cannot drift apart.
-A user whose scope anchor is missing (e.g. a receptionist with no sub-brand) matches nothing.
+A user whose scope anchor is missing (e.g. a manager with no sub-brand) matches nothing.
 """
 from sqlalchemy import ColumnElement, and_, false, or_, select
 from sqlalchemy.orm import aliased
@@ -30,7 +30,7 @@ def brand_scope(user: User, brand_id_col) -> list[ColumnElement[bool]]:
             return []
         case Role.admin:
             return [brand_id_col.in_(_admin_brands(user))]
-        case _:  # sub brand admin / manager / receptionist: the brands of the sub-brands they work in
+        case _:  # sub brand admin / manager: the brands of the sub-brands they work in
             own = aliased(SubBrand)
             return [brand_id_col.in_(select(own.brand_id).where(own.id.in_(_own_sub_brands(user))))]
 
@@ -54,11 +54,11 @@ def user_scope(actor: User) -> list[ColumnElement[bool]]:
             return []
         case Role.admin:
             return [or_(User.id == actor.id, and_(
-                User.role.in_([Role.sub_brand_admin, Role.manager, Role.receptionist]),
+                User.role.in_([Role.sub_brand_admin, Role.manager]),
                 User.brand_id.in_(_admin_brands(actor))))]
         case Role.sub_brand_admin:
             return [or_(User.id == actor.id, and_(
-                User.role.in_([Role.manager, Role.receptionist]),
+                User.role == Role.manager,
                 User.sub_brand_id.in_(_own_sub_brands(actor))))]
         case _:
             return [false()]

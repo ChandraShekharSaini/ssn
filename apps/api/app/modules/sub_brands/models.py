@@ -11,6 +11,25 @@ from app.modules.brands.models import Brand
 from app.modules.users.models import User
 
 
+class SubBrandLocation(Base):
+    """A showroom the sub-brand trades from. Managers and check-ins refer to it by name (their `store`)."""
+
+    __tablename__ = "sub_brand_locations"
+
+    id: Mapped[uuid.UUID] = pk()
+    sub_brand_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("sub_brands.id", ondelete="CASCADE")
+    )
+    name: Mapped[str] = mapped_column(String(80))
+    address: Mapped[str | None] = mapped_column(String(300))
+    is_active: Mapped[bool] = mapped_column(Boolean, server_default=true())
+    created_at: Mapped[datetime] = created_col()
+
+
+Index("uq_sub_brand_locations_name_lower", SubBrandLocation.sub_brand_id,
+      func.lower(SubBrandLocation.name), unique=True)
+
+
 class SubBrand(Base):
     __tablename__ = "sub_brands"
 
@@ -36,6 +55,13 @@ class SubBrand(Base):
 
     brand: Mapped[Brand] = relationship(lazy="joined")
     assignee: Mapped[User] = relationship(foreign_keys=[assigned_user_id], lazy="joined")
+    locations: Mapped[list[SubBrandLocation]] = relationship(
+        lazy="selectin", order_by=(SubBrandLocation.created_at, SubBrandLocation.name),
+        cascade="all, delete-orphan")
+
+    def has_store(self, name: str) -> bool:
+        """Whether visits can be booked at this location."""
+        return any(x.name == name and x.is_active for x in self.locations)
 
 
 # Sub-brand names are unique per parent brand, case-insensitively.

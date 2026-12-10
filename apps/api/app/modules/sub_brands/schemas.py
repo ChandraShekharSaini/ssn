@@ -8,6 +8,36 @@ from app.modules.users.schemas import StatusUpdate
 __all__ = ["SubBrandCreate", "SubBrandUpdate", "AssignmentUpdate", "SubBrandOut", "AssigneePreview", "StatusUpdate"]
 
 
+class LocationIn(BaseModel):
+    name: str = Field(max_length=80)
+    address: str | None = Field(default=None, max_length=300)
+
+    _n = field_validator("name")(_clean)
+
+
+class LocationUpdate(BaseModel):
+    name: str | None = Field(default=None, max_length=80)
+    address: str | None = Field(default=None, max_length=300)
+    is_active: bool | None = None
+
+    @field_validator("name")
+    @classmethod
+    def _n(cls, v: str | None) -> str | None:
+        return _clean(v) if v is not None else v
+
+
+class LocationOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    address: str | None
+    is_active: bool
+
+
+class PublicLocation(BaseModel):
+    name: str
+    address: str | None
+
+
 class SubBrandCreate(BaseModel):
     brand_id: uuid.UUID
     name: str = Field(max_length=120)
@@ -15,6 +45,7 @@ class SubBrandCreate(BaseModel):
     logo_url: str | None = Field(default=None, max_length=2048)
     logo_bg: str | None = Field(default=None, max_length=7)
     assigned_user_id: uuid.UUID
+    location: LocationIn  # the first store; more can be added later
 
     _n = field_validator("name")(_clean)
     _l = field_validator("logo_url")(_logo)
@@ -67,6 +98,7 @@ class SubBrandOut(BaseModel):
     brand_is_active: bool
     assignee: _Manager
     lead_count: int
+    locations: list[LocationOut]
     usable: bool  # active sub-brand + active brand + active assignee
 
 
@@ -78,6 +110,7 @@ class PublicSubBrand(BaseModel):
     logo_url: str | None = None
     logo_bg: str | None = None
     brand: _Ref
+    locations: list[PublicLocation]  # active ones only
 
 
 class AssigneePreview(BaseModel):

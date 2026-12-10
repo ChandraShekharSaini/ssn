@@ -8,6 +8,7 @@ import { atLeast } from "../../lib/roles";
 import { cn, initials } from "../../lib/utils";
 import type { AdminSubBrand, Brand } from "../../types/api";
 import { useAuth } from "../auth/AuthContext";
+import { PlanCard } from "../plan/PlanCard";
 import { BrandDialog } from "./BrandDialog";
 
 /** One brand in full: identity, totals, its sub-brands (each opens the sub-brands page) and the admins who run it. */
@@ -70,6 +71,8 @@ export default function BrandDetail() {
           ))}
         </dl>
       </Card>
+
+      <PlanCard brand={b} />
 
       <div className="grid items-start gap-(--page-gap) xl:grid-cols-[minmax(0,1fr)_22rem]">
         <Card className="min-w-0 overflow-hidden">

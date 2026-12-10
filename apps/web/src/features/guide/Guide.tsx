@@ -17,7 +17,7 @@ interface Section {
 
 const SECTIONS: Section[] = [
   {
-    id: "start", title: "Quick start", icon: Rocket, min: "receptionist",
+    id: "start", title: "Quick start", icon: Rocket, min: "manager",
     summary: "Five minutes from sign-in to your first check-in.",
     steps: [
       { title: "Sign in", text: "Use the work email and password your admin gave you. If you don't have an account, ask your brand admin or sub brand admin to create one for you." },
@@ -29,21 +29,24 @@ const SECTIONS: Section[] = [
     tips: ["Your name and role show in the top bar. Open Profile there to change your name or password."],
   },
   {
-    id: "check-in", title: "Check a visitor in", icon: UserPlus, min: "receptionist",
-    summary: "The public form at /check-in. Visitors can fill it in themselves on a tablet, or reception can do it for them.",
+    id: "check-in", title: "Check a visitor in", icon: UserPlus, min: "manager",
+    summary: "Visitors fill in the public form at /check-in on the front desk tablet. Signed-in staff use \"New check-in\", which has more control.",
     steps: [
-      { title: "Open the reception form", text: "Choose \"New check-in\" in the sidebar, or open the /check-in page on a tablet at the front desk. No sign-in is needed to use it.", to: { path: "/check-in", label: "Open the form" } },
-      { title: "1. Pick who they are here to see", text: "Tap the sub-brand card. A manager from that sub-brand is assigned automatically, in rotation, the moment the visitor submits." },
-      { title: "2. Enter their details", text: "Full name, phone number and email. Add a photo if you like: tap the upload area or use the device camera. It helps the team recognise the visitor." },
-      { title: "3. Say why they are visiting", text: "Tap a quick reason (Meeting, Interview, Delivery, Enquiry, Other), or type your own." },
-      { title: "Tap Check in", text: "A confirmation shows who will meet the visitor. The screen clears itself after 30 seconds so the next visitor never sees the last one's details. Use \"Check in another visitor\" to reset it sooner." },
+      { title: "Visitor: open the reception form", text: "Keep the /check-in page open on the front desk tablet. No sign-in is needed. The manager is chosen automatically.", to: { path: "/check-in", label: "Open the public form" } },
+      { title: "Staff: choose New check-in", text: "Use it for a walk-in you are registering yourself, or to log a phone enquiry after a sales call.", to: { path: "/check-ins/new", label: "New check-in" } },
+      { title: "Pick the store", text: "Pick the sub-brand, then one of its stores. A tablet bookmarked as /check-in?store=Hyderabad has that store chosen once the sub-brand is." },
+      { title: "Fill in the details", text: "Name, phone, email, location, how they heard about us, whether they are new or existing, and the reason. Project stage, product and drawings are optional." },
+      { title: "Drawings", text: "Staff can drag in PDF, JPG or PNG files up to 4 MB. For larger or CAD files, paste a shared https link." },
+      { title: "Who gets it", text: "Managers at the chosen store take it. A returning customer (same phone or email) goes back to the manager they dealt with if that manager is at this store; otherwise the one with the fewest active leads. Signed-in staff can choose any manager of the sub-brand from either store, and must if the earlier one is unavailable." },
+      { title: "Interested in both sub-brands", text: "After saving, confirm \"Yes, register with ...\" to create a second, separate check-in under the other sub-brand." },
     ],
-    tips: ["Submitting twice by accident is safe. Duplicate taps are recognised and only one check-in is created.", "All fields are required except the photo."],
+    tips: ["Submitting twice by accident is safe. Duplicate taps are recognised and only one check-in is created.", "Photos are no longer collected."],
   },
   {
-    id: "dashboard", title: "Read the dashboard", icon: LayoutDashboard, min: "receptionist",
+    id: "dashboard", title: "Read the dashboard", icon: LayoutDashboard, min: "manager",
     summary: "A live picture of visitor traffic for the brands and sub-brands you can see.",
     steps: [
+      { title: "Choose a store", text: "Sub brand admins and above can narrow the whole dashboard to one store location." },
       { title: "Check the headline numbers", text: "Today, this week, this month and the daily average sit at the top.", to: { path: "/dashboard", label: "Open dashboard" } },
       { title: "Change the date range", text: "Use the 7, 30 or 90 day switch to change what the charts and breakdowns cover." },
       { title: "Compare brands, sub-brands and managers", text: "The \"Where visitors went\" card has tabs for each. Longer bars mean more check-ins." },
@@ -51,17 +54,18 @@ const SECTIONS: Section[] = [
     ],
   },
   {
-    id: "check-ins", title: "Find and manage check-ins", icon: ClipboardList, min: "receptionist",
+    id: "check-ins", title: "Find and manage check-ins", icon: ClipboardList, min: "manager",
     summary: "Search, filter, review and export every check-in you have access to.",
     steps: [
       { title: "Open Check-ins", text: "Managers see only their own check-ins. Everyone above sees the whole scope of their brand or sub-brand.", to: { path: "/check-ins", label: "Open check-ins" } },
       { title: "Search", text: "Type a name, email or phone number. Results update as you type." },
-      { title: "Filter", text: "\"Filters\" narrows by sub-brand, manager and date range. Nothing changes until you press Apply filters. Each active filter shows as a chip you can remove." },
-      { title: "Sort by date", text: "Click the Date header to flip between newest and oldest first." },
-      { title: "Open a check-in", text: "Click a row. The details panel slides in with contact details, the reason for visit and who it was assigned to. Use Call or Email at the bottom, and the arrows (or the Up and Down keys) to move through the list." },
-      { title: "Export to CSV", text: "\"Export CSV\" downloads exactly what your current filters show." },
+      { title: "Filter", text: "\"Filters\" narrows by store, sub-brand, manager, status, type, lead source, customer type, stage, product and date. Nothing changes until you press Apply filters." },
+      { title: "Open a check-in", text: "Click a row. The details panel shows contact details, the enquiry, values, drawings and who it is assigned to." },
+      { title: "Keep it up to date", text: "Change the status (New, In progress, Won, Lost) as the lead moves. Won and Lost no longer count towards a manager's workload. \"Edit details\" changes the rest, including quotation and order value." },
+      { title: "Reassign", text: "Pick another manager in the details panel. Managers can hand over their own check-ins; they then disappear from their list." },
+      { title: "Export to CSV", text: "\"Export CSV\" downloads what your current filters show. Leave Sub-brand on all to combine both. Values stay on their own rows and are never added across sub-brands." },
     ],
-    tips: ["Assignment is fixed at check-in. It doesn't change if the sub-brand is reassigned later.", "Click the reference chip in the details panel to copy the full reference."],
+    tips: ["Reassigning a sub-brand's owner doesn't move existing check-ins.", "Click the reference chip in the details panel to copy the full reference."],
   },
   {
     id: "brands", title: "Set up brands", icon: Building2, min: "admin",
@@ -80,7 +84,7 @@ const SECTIONS: Section[] = [
     steps: [
       { title: "Open Sub-brands", text: "Admins manage every sub-brand in their brands. Sub brand admins edit their own in Sub-brand settings.", to: { path: "/sub-brands", label: "Open sub-brands" } },
       { title: "Create a sub-brand", text: "Pick the brand, name it, and choose its owner (a sub brand admin). The owner manages that sub-brand's team." },
-      { title: "Add managers", text: "Create managers in Team and place them in the sub-brand. New check-ins are shared out among its active managers." },
+      { title: "Add managers", text: "Create managers in Team and give each a sub-brand and a store. New check-ins go to that store\u2019s manager with the fewest active leads." },
       { title: "Add the logo", text: "Same as a brand: paste a logo link and optionally a backdrop colour. It appears on the reception form and in the team chart." },
       { title: "Switch on or off", text: "Use the switch in the table. A sub-brand with no active manager can't take check-ins until one is added." },
     ],
@@ -91,8 +95,8 @@ const SECTIONS: Section[] = [
     steps: [
       { title: "Open Team", text: "Chart shows the whole hierarchy as an org chart, Table is a searchable list.", to: { path: "/team", label: "Open team" } },
       { title: "Read the chart", text: "Platform at the top, then brands, sub-brands and their people. Ring colours show the role. Use + and − (or Ctrl+scroll) to zoom, and Fit to see everything." },
-      { title: "Add a person", text: "Choose New user, pick a role, then place them: admins in brands, sub brand admins in a brand, managers and receptionists in a sub-brand." },
-      { title: "Edit or deactivate", text: "Click a person in the chart or use the row menu. Deactivating someone blocks sign-in but keeps their history. If they own active sub-brands you'll be asked to reassign those first." },
+      { title: "Add a person", text: "Choose New user, pick a role, then place them: admins in brands, sub brand admins in a brand, managers in a sub-brand." },
+      { title: "Edit or deactivate", text: "Click a person in the chart or use the row menu. Deactivating someone blocks sign-in but keeps their history, so reassign their open check-ins too. If they own active sub-brands you'll be asked to reassign those first." },
     ],
     tips: ["Passwords need at least 10 characters.", "You can't deactivate your own account."],
   },
@@ -105,12 +109,12 @@ const SECTIONS: Section[] = [
     ],
   },
   {
-    id: "roles", title: "Roles at a glance", icon: KeyRound, min: "receptionist",
+    id: "roles", title: "Roles at a glance", icon: KeyRound, min: "manager",
     summary: "Each role sees and manages only what sits below it.",
     steps: [],
   },
   {
-    id: "faq", title: "Troubleshooting", icon: Lightbulb, min: "receptionist",
+    id: "faq", title: "Troubleshooting", icon: Lightbulb, min: "manager",
     summary: "The usual hiccups and what to do.",
     steps: [
       { title: "A sub-brand is missing on the reception form", text: "It's switched off, its brand is switched off, or it has no active manager. Ask a sub brand admin or admin to check." },
@@ -136,10 +140,9 @@ const SECTIONS: Section[] = [
 
 const ROLE_BLURB: Record<Role, string> = {
   super_admin: "Runs the whole platform: all brands, sub-brands, people and audit logs.",
-  admin: "Runs one or more brands: their sub-brands, sub brand admins, managers, receptionists and audit logs.",
-  sub_brand_admin: "Owns sub-brands: edits them and manages their managers and receptionists.",
-  manager: "Meets visitors. Sees the check-ins assigned to them and the dashboard.",
-  receptionist: "Staffs the desk: registers check-ins and sees the dashboard and check-in list.",
+  admin: "Runs one or more brands: their sub-brands, sub brand admins, managers and audit logs.",
+  sub_brand_admin: "Owns sub-brands: edits them and manages their managers.",
+  manager: "Sales manager. Registers visitors and enquiries, and works the check-ins assigned to them.",
 };
 
 export default function Guide() {
@@ -202,7 +205,7 @@ export default function Guide() {
                           <div className="min-w-0 flex-1 pt-0.5">
                             <h3 className="font-display text-base font-bold">{st.title}</h3>
                             <p className="mt-1 text-sm text-muted-foreground">{st.text}</p>
-                            {st.to && (atLeast(user, "receptionist") || st.to.path === "/check-in") && (
+                            {st.to && (atLeast(user, "manager") || st.to.path === "/check-in") && (
                               <Link to={st.to.path} className="btn btn-secondary btn-sm mt-3">{st.to.label}</Link>
                             )}
                           </div>

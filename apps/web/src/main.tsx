@@ -6,6 +6,7 @@ import { router } from "./app/router";
 import { PwaPrompt } from "./components/PwaPrompt";
 import { ToastProvider } from "./components/ui";
 import { AuthProvider } from "./features/auth/AuthContext";
+import { PlanLimitDialog } from "./features/plan/PlanLimitDialog";
 import { queryClient } from "./lib/query-client";
 import "./index.css";
 
@@ -19,7 +20,7 @@ if (import.meta.env.DEV && "serviceWorker" in navigator) {
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <AuthProvider><ToastProvider><RouterProvider router={router} /><PwaPrompt /></ToastProvider></AuthProvider>
+      <AuthProvider><ToastProvider><RouterProvider router={router} /><PwaPrompt /><PlanLimitDialog /></ToastProvider></AuthProvider>
     </QueryClientProvider>
   </StrictMode>,
 );

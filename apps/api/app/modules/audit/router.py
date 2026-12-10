@@ -38,10 +38,10 @@ def list_logs(actor: AdminUser, db: Db, page: int = Query(1, ge=1), page_size: i
               action: str | None = Query(None, max_length=64), entity_type: str | None = Query(None, max_length=64)):
     q = select(AuditLog, User.full_name).outerjoin(User, User.id == AuditLog.user_id)
     if actor.role != Role.super_admin:
-        # An admin sees their own actions and those of the sub brand admins, managers and receptionists in their brands.
+        # An admin sees their own actions and those of the sub brand admins and managers in their brands.
         # Aliased so the subquery doesn't auto-correlate with the User joined above.
         member = aliased(User)
-        team = select(member.id).where(member.role.in_([Role.sub_brand_admin, Role.manager, Role.receptionist]),
+        team = select(member.id).where(member.role.in_([Role.sub_brand_admin, Role.manager]),
                                        *brand_scope(actor, member.brand_id))
         q = q.where(or_(AuditLog.user_id == actor.id, AuditLog.user_id.in_(team)))
     if action:

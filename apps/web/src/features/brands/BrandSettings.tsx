@@ -2,10 +2,11 @@ import { useQuery } from "@tanstack/react-query";
 import { Button, Card, EmptyState, PageHeader, Skeleton } from "../../components/ui";
 import { IdentityForm } from "../../components/IdentityForm";
 import { Logo } from "../../components/layout/Logo";
+import { PlanCard } from "../plan/PlanCard";
 import { get } from "../../lib/api";
 import type { Brand } from "../../types/api";
 
-/** Brand admins edit the name and logo of the brands they run. */
+/** Brand admins edit the name and logo of the brands they run, and see how full each plan is. */
 export default function BrandSettings() {
   const brands = useQuery({ queryKey: ["brands"], queryFn: () => get<Brand[]>("/brands") });
   return (
@@ -19,6 +20,7 @@ export default function BrandSettings() {
           name={b.name} logoUrl={b.logo_url} logoBg={b.logo_bg} invalidate={[["brands"]]} nameHint="Shown next to the logo in the sidebar."
           preview={({ name, logo, bg }) => <Logo brand={{ name, logo_url: logo, logo_bg: bg }} />} />
       ))}
+      {brands.data?.map((b) => <PlanCard key={b.id} brand={b} />)}
     </>
   );
 }

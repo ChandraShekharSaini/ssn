@@ -1,7 +1,9 @@
 import enum
 import uuid
 from datetime import datetime
+from typing import Annotated
 
+from pydantic import StringConstraints
 from sqlalchemy import Boolean, Column, Enum, ForeignKey, String, Table, true
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -10,14 +12,18 @@ from app.common.models import created_col, pk, updated_col
 from app.core.database import Base
 
 
+# The showrooms. Every sub-brand operates in each. Mirrored in apps/web/src/lib/lead-options.ts
+# The name of one of a sub-brand's store locations (see sub_brands/models.py).
+Store = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+
+
 class Role(str, enum.Enum):
-    """Strict hierarchy, highest first: super_admin > admin > sub_brand_admin > manager > receptionist."""
+    """Strict hierarchy, highest first: super_admin > admin > sub_brand_admin > manager."""
 
     super_admin = "super_admin"  # whole platform
     admin = "admin"  # one or more brands
     sub_brand_admin = "sub_brand_admin"  # owns one or more sub-brands of a single brand
-    manager = "manager"  # a single sub-brand; check-ins are assigned to managers in rotation
-    receptionist = "receptionist"  # a single sub-brand
+    manager = "manager"  # sales manager of a single sub-brand; leads are assigned to them
 
     @property
     def rank(self) -> int:
@@ -28,7 +34,7 @@ class Role(str, enum.Enum):
 
 
 _RANK = {
-    Role.receptionist: 1, Role.manager: 2, Role.sub_brand_admin: 3, Role.admin: 4, Role.super_admin: 5,
+    Role.manager: 2, Role.sub_brand_admin: 3, Role.admin: 4, Role.super_admin: 5,
 }
 
 # Which brands an admin runs (many-to-many: a brand may have several admins).
@@ -49,14 +55,16 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(320), unique=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     role: Mapped[Role] = mapped_column(Enum(Role, name="user_role"))
-    # Tenancy: sub brand admins, managers and receptionists belong to exactly one brand; admins to many
+    # Tenancy: sub brand admins and managers belong to exactly one brand; admins to many
     # (brand_admins); super admins to none.
     brand_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("brands.id", ondelete="RESTRICT"), index=True)
-    # Managers and receptionists: the one sub-brand whose check-ins they handle.
+    # Managers: the one sub-brand whose check-ins they handle.
     sub_brand_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("sub_brands.id", ondelete="RESTRICT", use_alter=True,
                                        name="fk_users_sub_brand_id"), index=True)
+    # Managers only: the store they sit in. They are given that store's walk-ins.
+    store: Mapped[str | None] = mapped_column(String(80))
     is_active: Mapped[bool] = mapped_column(Boolean, server_default=true())
     created_at: Mapped[datetime] = created_col()
     updated_at: Mapped[datetime] = updated_col()

@@ -3,24 +3,27 @@ import logging
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import delete, or_, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, lazyload
 
+from app.core.access import sub_brand_scope
 from app.core.config import get_settings
-from app.core.exceptions import BusinessRuleError, NotFoundError
+from app.core.exceptions import BusinessRuleError, NotFoundError, PermissionDeniedError
 from app.modules.audit import service as audit
 from app.modules.brands.models import Brand
 from app.modules.leads import assignment, repository
 from app.modules.leads.repository import repeat_info
-from app.modules.leads.models import IdempotencyKey, Lead, LeadPhoto
-from app.modules.leads.schemas import LeadCreate, LeadOut
+from app.modules.leads.models import IdempotencyKey, Lead, LeadFile, LeadPhoto
+from app.modules.leads.schemas import (
+    AssignmentPreview, CreatedLeadOut, LeadCreate, LeadOut, LeadUpdate, ManagerOption, PreviewRequest, StaffLeadCreate,
+)
 from app.modules.notifications import service as notifications
 from app.modules.sub_brands.models import SubBrand
 from app.modules.users.models import User
 
 
-def to_out(lead: Lead, repeat: tuple[int, datetime | None] = (0, None), already: bool = False) -> LeadOut:
+def to_out(lead: Lead, repeat: tuple[int, datetime | None] = (0, None)) -> LeadOut:
     return LeadOut(
         id=lead.id, full_name=lead.full_name, email=lead.email, phone=lead.phone,
         reason=lead.reason, has_photo=lead.photo_id is not None,
@@ -28,7 +31,21 @@ def to_out(lead: Lead, repeat: tuple[int, datetime | None] = (0, None), already:
         sub_brand={"id": lead.sub_brand.id, "name": lead.sub_brand.name},
         assigned_manager={"id": lead.assignee.id, "full_name": lead.assignee.full_name},
         registered_by=({"id": lead.creator.id, "full_name": lead.creator.full_name} if lead.creator else None),
-        created_at=lead.created_at, repeat_count=repeat[0], last_visit_at=repeat[1], already_checked_in=already,
+        created_at=lead.created_at, repeat_count=repeat[0], last_visit_at=repeat[1],
+        channel=lead.channel, store=lead.store, location=lead.location, lead_source=lead.lead_source, customer_type=lead.customer_type,
+        project_stage=lead.project_stage, product_category=lead.product_category, status=lead.status,
+        assignment_method=lead.assignment_method, quotation_value=lead.quotation_value,
+        order_value=lead.order_value, drawing_link=lead.drawing_link,
+    )
+
+
+def to_created(lead: Lead, repeat_count: int, already: bool, can_open: bool) -> CreatedLeadOut:
+    return CreatedLeadOut(
+        id=lead.id, full_name=lead.full_name, reason=lead.reason, has_photo=lead.photo_id is not None,
+        brand={"id": lead.brand.id, "name": lead.brand.name},
+        sub_brand={"id": lead.sub_brand.id, "name": lead.sub_brand.name}, store=lead.store,
+        assigned_manager={"id": lead.assignee.id, "full_name": lead.assignee.full_name},
+        repeat_count=repeat_count, already_checked_in=already, can_open=can_open,
     )
 
 
@@ -52,24 +69,50 @@ def create(db: Session, actor: User | None, data: LeadCreate, idempotency_key: s
     return lead, created
 
 
+def _can_manage(db: Session, actor: User, sub_brand_id: uuid.UUID) -> bool:
+    """The sub-brand is the actor's own (not merely a sibling they may register a visitor for)."""
+    return db.scalar(select(SubBrand.id).where(
+        SubBrand.id == sub_brand_id, *sub_brand_scope(actor, SubBrand.id, SubBrand.brand_id))) is not None
+
+
+def _managed_sub_brand(db: Session, actor: User, sub_brand_id: uuid.UUID) -> SubBrand:
+    sb = db.get(SubBrand, sub_brand_id) if _can_manage(db, actor, sub_brand_id) else None
+    if sb is None:
+        raise NotFoundError("Sub-brand not found")
+    return sb
+
+
 def create_checkin(db: Session, actor: User | None, data: LeadCreate, idempotency_key: str,
                    *, dedupe: bool = True, notify: bool = True) -> tuple[Lead, bool, bool]:
     """Returns (lead, created, duplicate). `notify=False` is for seed/import scripts: demo data must never alert
     real people or push to real devices. duplicate=True: the same person checked in to this sub-brand
-    moments ago, so that earlier check-in is returned and nobody is notified a second time."""
+    moments ago, so that earlier check-in is returned and nobody is notified a second time.
+
+    actor=None is the public form. Staff (StaffLeadCreate) may also log a phone enquiry and choose the manager."""
     req_hash = _request_hash(data)
 
     existing = _replay(db, idempotency_key, req_hash)
     if existing:
         return existing, False, False
 
+    channel = data.channel if isinstance(data, StaffLeadCreate) else "walk_in"
+    chosen_id = data.assigned_user_id if isinstance(data, StaffLeadCreate) else None
+
     sb = _lock(db, SubBrand, data.sub_brand_id, write=True)
     if sb is None:
         raise NotFoundError("Sub-brand not found")
+    manages = actor is not None and _can_manage(db, actor, sb.id)
+    if actor is not None and not manages:
+        # A customer interested in the other sub-brand of the same brand: allowed, assigned automatically.
+        if sb.brand_id != actor.brand_id:
+            raise NotFoundError("Sub-brand not found")
+        if chosen_id:
+            raise PermissionDeniedError("You can only choose a manager in your own sub-brand")
     if dedupe:
         recent = db.scalars(
             select(Lead).where(
-                Lead.sub_brand_id == sb.id, or_(Lead.phone == data.phone, Lead.email == data.email),
+                Lead.sub_brand_id == sb.id, Lead.channel == channel,
+                or_(Lead.phone == data.phone, Lead.email == data.email),
                 Lead.created_at >= datetime.now(UTC) - timedelta(minutes=get_settings().duplicate_checkin_window_minutes))
             .order_by(Lead.created_at.desc()).limit(1)).unique().first()
         if recent is not None:
@@ -80,16 +123,27 @@ def create_checkin(db: Session, actor: User | None, data: LeadCreate, idempotenc
         raise BusinessRuleError("This sub-brand is inactive")
     if not brand.is_active:
         raise BusinessRuleError("The parent brand is inactive")
-    if data.photo_id and db.get(LeadPhoto, data.photo_id) is None:
-        raise BusinessRuleError("The uploaded photo could not be found. Please upload it again")
+    if data.store:
+        _check_store(sb, data.store)
 
-    picked = assignment.strategy.pick(db, sb)
+    if chosen_id:
+        picked, method = _eligible_user(db, sb, chosen_id), "manual"
+    else:
+        pick = assignment.suggest(db, sb, data.phone, data.email, data.store)
+        if pick.previous_unavailable and manages:
+            raise BusinessRuleError("The manager this customer dealt with before is unavailable. Choose a manager")
+        picked, method = pick.user, pick.method
     assignee = _lock(db, User, picked.id) if picked is not None else None
     if assignee is None or not assignee.is_active:
         raise BusinessRuleError("This sub-brand has no active manager to take check-ins")
+    if method in ("load", "previous_unavailable"):
+        sb.last_assigned_user_id = assignee.id
 
     lead = Lead(
-        full_name=data.full_name, email=data.email, phone=data.phone, reason=data.reason, photo_id=data.photo_id,
+        full_name=data.full_name, email=data.email, phone=data.phone, reason=data.reason, channel=channel,
+        store=data.store or assignee.store, location=data.location, lead_source=data.lead_source, customer_type=data.customer_type,
+        project_stage=data.project_stage, product_category=data.product_category, drawing_link=data.drawing_link,
+        assignment_method=method, status="new",
         brand_id=brand.id, sub_brand_id=sb.id, assigned_user_id=assignee.id, created_by=actor.id if actor else None,
     )
     db.add(lead)
@@ -107,13 +161,87 @@ def create_checkin(db: Session, actor: User | None, data: LeadCreate, idempotenc
     audit.record(db, actor.id if actor else None, "lead.create", "lead", lead.id, sub_brand_id=str(sb.id))
     db.commit()
     db.refresh(lead)
-    try:  # best effort: telling the team must never fail a visitor's check-in
-        if notify:
-            notifications.notify_check_in(db, lead, repeat_count=repeat_info(db, [lead]).get(lead.id, (0, None))[0])
+    if notify:
+        _best_effort(db, lambda: notifications.notify_check_in(
+            db, lead, repeat_count=repeat_info(db, [lead]).get(lead.id, (0, None))[0]))
+    return lead, True, False
+
+
+def _best_effort(db: Session, tell) -> None:
+    """Telling the team must never fail the request that already saved the lead."""
+    try:
+        tell()
     except Exception:  # noqa: BLE001
         db.rollback()
-        logging.getLogger(__name__).exception("Check-in notifications failed")
-    return lead, True, False
+        logging.getLogger(__name__).exception("Lead notifications failed")
+
+
+def _eligible_user(db: Session, sb: SubBrand, user_id: uuid.UUID) -> User:
+    user = next((u for u in assignment.eligible(db, sb) if u.id == user_id), None)
+    if user is None:
+        raise BusinessRuleError("That person is not an active manager of this sub-brand")
+    return user
+
+
+def preview(db: Session, actor: User, data: PreviewRequest) -> AssignmentPreview:
+    sb = _managed_sub_brand(db, actor, data.sub_brand_id)
+    pick = assignment.suggest(db, sb, data.phone, data.email.strip().lower(), data.store)
+    ref = lambda u: {"id": u.id, "full_name": u.full_name, "store": u.store} if u else None  # noqa: E731
+    return AssignmentPreview(
+        # An unavailable previous manager means a person has to decide, so nothing is suggested.
+        suggested=None if pick.previous_unavailable else ref(pick.user), method=pick.method,
+        previous=ref(pick.previous), previous_unavailable=pick.previous_unavailable,
+        existing_customer=pick.existing_customer)
+
+
+def manager_options(db: Session, actor: User, sub_brand_id: uuid.UUID) -> list[ManagerOption]:
+    people = assignment.eligible(db, _managed_sub_brand(db, actor, sub_brand_id))
+    load = assignment.workload(db, [p.id for p in people])
+    return [ManagerOption(id=p.id, full_name=p.full_name, store=p.store, active_leads=load.get(p.id, 0)) for p in people]
+
+
+def _get_for_update(db: Session, actor: User, lead_id: uuid.UUID) -> Lead:
+    get(db, actor, lead_id)  # scope check first, so locking never reveals anything
+    _lock(db, Lead, lead_id, write=True)
+    return get(db, actor, lead_id)
+
+
+def update(db: Session, actor: User, lead_id: uuid.UUID, data: LeadUpdate) -> Lead:
+    lead = _get_for_update(db, actor, lead_id)
+    changed = {k: v for k, v in data.model_dump(exclude_unset=True).items() if getattr(lead, k) != v}
+    if changed.get("store"):
+        _check_store(db.get(SubBrand, lead.sub_brand_id), changed["store"])
+    for k, v in changed.items():
+        setattr(lead, k, v)
+    if changed:
+        # Field names only: the audit log never holds visitor details.
+        audit.record(db, actor.id, "lead.update", "lead", lead.id, fields=sorted(changed),
+                     sub_brand_id=str(lead.sub_brand_id))
+    db.commit()
+    db.refresh(lead)  # so values read back as stored (5000 -> 5000.00)
+    return lead
+
+
+def reassign(db: Session, actor: User, lead_id: uuid.UUID, user_id: uuid.UUID) -> Lead:
+    """Returns the lead even if the actor (a manager handing it off) can no longer see it afterwards."""
+    lead = _get_for_update(db, actor, lead_id)
+    target = _eligible_user(db, db.get(SubBrand, lead.sub_brand_id), user_id)
+    old = lead.assigned_user_id
+    if target.id == old and lead.assignment_method != "previous_unavailable":
+        db.rollback()
+        return get(db, actor, lead_id)
+    lead.assignee, lead.assignment_method = target, "manual"
+    audit.record(db, actor.id, "lead.assign", "lead", lead.id, from_user_id=str(old), to_user_id=str(target.id),
+                 sub_brand_id=str(lead.sub_brand_id))
+    db.commit()
+    if target.id not in (old, actor.id):
+        _best_effort(db, lambda: notifications.notify_reassigned(db, lead))
+    return lead
+
+
+def _check_store(sb: SubBrand, store: str) -> None:
+    if not sb.has_store(store):
+        raise BusinessRuleError(f"{sb.name} has no location called {store}")
 
 
 def _replay(db: Session, key: str, req_hash: str) -> Lead | None:
@@ -137,30 +265,61 @@ def purge_expired_keys(db: Session) -> int:
     return n
 
 
-MAX_PHOTO_BYTES = 3 * 1024 * 1024
-_MAGIC = ((b"\xff\xd8\xff", "image/jpeg"), (b"\x89PNG\r\n\x1a\n", "image/png"))
+MAX_FILE_BYTES = 4 * 1024 * 1024  # under the serverless request body limit
+MAX_FILES_PER_LEAD = 5
+_MAGIC = ((b"%PDF-", "application/pdf"), (b"\xff\xd8\xff", "image/jpeg"), (b"\x89PNG\r\n\x1a\n", "image/png"))
 
 
-def _sniff(data: bytes) -> str | None:
-    for sig, ctype in _MAGIC:
-        if data.startswith(sig):
-            return ctype
-    return "image/webp" if data[:4] == b"RIFF" and data[8:12] == b"WEBP" else None
+def _clean_name(name: str) -> str:
+    name = "".join(c for c in name.replace("\\", "/").rsplit("/", 1)[-1] if c.isprintable()).strip()
+    return name[-200:] or "drawing"
 
 
-def save_photo(db: Session, data: bytes) -> LeadPhoto:
-    """Type is decided from the bytes, never from the client-supplied header."""
+def list_files(db: Session, actor: User, lead_id: uuid.UUID) -> list[LeadFile]:
+    get(db, actor, lead_id)
+    return list(db.scalars(select(LeadFile).where(LeadFile.lead_id == lead_id).order_by(LeadFile.created_at)))
+
+
+def add_file(db: Session, actor: User, lead_id: uuid.UUID, filename: str, data: bytes) -> LeadFile:
+    """Type is decided from the bytes, never from the client-supplied header or file name."""
     if not data:
-        raise BusinessRuleError("No image received")
-    if len(data) > MAX_PHOTO_BYTES:
-        raise BusinessRuleError("Photo is too large (max 3 MB)")
-    ctype = _sniff(data)
+        raise BusinessRuleError("No file received")
+    if len(data) > MAX_FILE_BYTES:
+        raise BusinessRuleError("File is too large (max 4 MB). Share a link instead")
+    ctype = next((c for sig, c in _MAGIC if data.startswith(sig)), None)
     if ctype is None:
-        raise BusinessRuleError("Photo must be a JPEG, PNG or WebP image")
-    photo = LeadPhoto(content_type=ctype, data=data)
-    db.add(photo)
+        raise BusinessRuleError("Only PDF, JPG or PNG files can be uploaded. Share a link for other formats")
+    # Whoever just registered a visitor may attach drawings even if the lead went to a colleague (upload only).
+    mine = db.scalar(select(Lead.id).where(Lead.id == lead_id, Lead.created_by == actor.id,
+                                           Lead.created_at >= datetime.now(UTC) - timedelta(hours=1)))
+    if mine is None:
+        get(db, actor, lead_id)
+    lead = _lock(db, Lead, lead_id, write=True)  # the lock makes the count below reliable
+    count = db.scalar(select(func.count()).select_from(LeadFile).where(LeadFile.lead_id == lead.id))
+    if count >= MAX_FILES_PER_LEAD:
+        raise BusinessRuleError(f"A check-in can hold {MAX_FILES_PER_LEAD} files. Remove one first")
+    row = LeadFile(lead_id=lead.id, filename=_clean_name(filename), content_type=ctype, size=len(data),
+                   data=data, uploaded_by=actor.id)
+    db.add(row)
+    audit.record(db, actor.id, "lead.file_add", "lead", lead.id, sub_brand_id=str(lead.sub_brand_id))
     db.commit()
-    return photo
+    return row
+
+
+def get_file(db: Session, actor: User, lead_id: uuid.UUID, file_id: uuid.UUID) -> LeadFile:
+    get(db, actor, lead_id)
+    row = db.scalar(select(LeadFile).where(LeadFile.id == file_id, LeadFile.lead_id == lead_id))
+    if row is None:
+        raise NotFoundError("File not found")
+    return row
+
+
+def delete_file(db: Session, actor: User, lead_id: uuid.UUID, file_id: uuid.UUID) -> None:
+    row = get_file(db, actor, lead_id, file_id)
+    lead = get(db, actor, lead_id)
+    db.delete(row)
+    audit.record(db, actor.id, "lead.file_remove", "lead", lead.id, sub_brand_id=str(lead.sub_brand_id))
+    db.commit()
 
 
 def get_photo(db: Session, actor: User, lead_id: uuid.UUID) -> LeadPhoto:

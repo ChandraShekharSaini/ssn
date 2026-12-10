@@ -11,10 +11,10 @@ interface CNode { id: string; kind: TNode["kind"]; label: string; sub?: string; 
 
 // Ring colour per role, so the level of each person reads at a glance (like the colour-coded avatars in an org chart).
 const RING: Record<Role, string> = {
-  super_admin: "ring-ink", admin: "ring-brand", sub_brand_admin: "ring-amber", manager: "ring-success", receptionist: "ring-[#3b6fb6]",
+  super_admin: "ring-ink", admin: "ring-brand", sub_brand_admin: "ring-amber", manager: "ring-success",
 };
 const DOT: Record<Role, string> = {
-  super_admin: "bg-ink", admin: "bg-brand", sub_brand_admin: "bg-amber", manager: "bg-success", receptionist: "bg-[#3b6fb6]",
+  super_admin: "bg-ink", admin: "bg-brand", sub_brand_admin: "bg-amber", manager: "bg-success",
 };
 
 const plural = (n: number, w: string) => `${n.toLocaleString()} ${w}${n === 1 ? "" : "s"}`;

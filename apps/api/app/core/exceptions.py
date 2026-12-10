@@ -38,6 +38,12 @@ class BusinessRuleError(AppError):
     status_code, code = 422, "business_rule_violation"
 
 
+class PlanLimitError(AppError):
+    """The brand's plan is full. The web app turns this code into a "Contact sales" prompt."""
+
+    status_code, code = 409, "plan_limit"
+
+
 def _error(status: int, code: str, message: str, details: object | None = None) -> JSONResponse:
     body = {"success": False, "error": {"code": code, "message": message, "details": details}}
     return JSONResponse(status_code=status, content=body)

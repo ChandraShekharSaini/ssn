@@ -43,7 +43,7 @@ export function FilterPopover({ count, onOpen, onApply, onReset, resetDisabled, 
             <button type="button" onClick={onReset} disabled={resetDisabled}
               className="btn btn-ghost btn-sm text-brand">Reset</button>
           </div>
-          <div className="space-y-4 p-4">{children}</div>
+          <div className="max-h-[min(60dvh,32rem)] space-y-4 overflow-y-auto p-4">{children}</div>
           <div className="flex items-center justify-end gap-2 border-t border-line p-4">
             <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(false)}>Cancel</Button>
             <Button type="submit" size="sm">Apply filters</Button>

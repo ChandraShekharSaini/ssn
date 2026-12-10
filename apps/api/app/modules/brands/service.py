@@ -5,10 +5,12 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.access import brand_scope
+from app.core.config import get_settings
 from app.core.exceptions import ConflictError, NotFoundError
 from app.modules.audit import service as audit
+from app.modules.brands import limits
 from app.modules.brands.models import Brand
-from app.modules.brands.schemas import BrandCreate, BrandUpdate
+from app.modules.brands.schemas import BrandCreate, BrandLimits, BrandPlan, BrandUpdate
 from app.modules.users.models import User
 
 _DUP = "A brand with this name already exists"
@@ -62,3 +64,23 @@ def set_status(db: Session, actor: User, brand_id: uuid.UUID, is_active: bool) -
     audit.record(db, actor.id, "brand.activate" if is_active else "brand.deactivate", "brand", brand.id)
     db.commit()
     return brand
+
+
+def plan(db: Session, actor: User, brand_id: uuid.UUID) -> BrandPlan:
+    brand, used = get(db, actor, brand_id), limits.usage(db, brand_id)
+    return BrandPlan(
+        limits={"sub_brands": brand.max_sub_brands, "stores": brand.max_stores,
+                "people_per_store": brand.max_people_per_store},
+        sub_brands_used=used.sub_brands,
+        stores=[{"name": name, "people": used.people.get(key, 0)} for key, name in used.stores.items()],
+        sales_email=get_settings().sales_email,
+    )
+
+
+def set_limits(db: Session, actor: User, brand_id: uuid.UUID, data: BrandLimits) -> BrandPlan:
+    brand = get(db, actor, brand_id)
+    brand.max_sub_brands, brand.max_stores = data.sub_brands, data.stores
+    brand.max_people_per_store = data.people_per_store
+    audit.record(db, actor.id, "brand.limits", "brand", brand.id, **data.model_dump())
+    db.commit()
+    return plan(db, actor, brand_id)

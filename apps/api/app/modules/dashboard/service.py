@@ -14,7 +14,8 @@ from app.modules.sub_brands.models import SubBrand
 from app.modules.users.models import Role, User
 
 
-def summary(db: Session, user: User, date_from: date | None, date_to: date | None) -> DashboardSummary:
+def summary(db: Session, user: User, date_from: date | None, date_to: date | None,
+            store: str | None = None) -> DashboardSummary:
     tz_name = get_settings().app_timezone
     tz = ZoneInfo(tz_name)
     now = datetime.now(tz)
@@ -24,7 +25,9 @@ def summary(db: Session, user: User, date_from: date | None, date_to: date | Non
     date_from = date_from or date_to - timedelta(days=29)
     if date_from > date_to:
         date_from, date_to = date_to, date_from
-    scope = repository.scope_conditions(user)
+    # Visits only: a logged phone enquiry is not a check-in.
+    visits = [Lead.channel == "walk_in", *([Lead.store == store] if store else [])]
+    scope = [*repository.scope_conditions(user), *visits]
     sb_scope = sub_brand_scope(user, SubBrand.id, SubBrand.brand_id)
     in_range = [Lead.created_at >= start(date_from), Lead.created_at < start(date_to + timedelta(days=1)), *scope]
 
@@ -53,7 +56,7 @@ def summary(db: Session, user: User, date_from: date | None, date_to: date | Non
     daily = [DayCount(date=d, count=per_day.get(d, 0))
              for d in (date_from + timedelta(days=i) for i in range((date_to - date_from).days + 1))]
 
-    recent = db.scalars(repository.scoped(user).order_by(Lead.created_at.desc()).limit(8)).unique().all()
+    recent = db.scalars(repository.scoped(user).where(*visits).order_by(Lead.created_at.desc()).limit(8)).unique().all()
     info = repository.repeat_info(db, list(recent))
     return DashboardSummary(
         total_leads=total, leads_today=t_day, leads_this_week=t_week, leads_this_month=t_month,
@@ -62,7 +65,7 @@ def summary(db: Session, user: User, date_from: date | None, date_to: date | Non
         total_sub_brands=db.scalar(select(func.count()).select_from(SubBrand).where(*sb_scope)) or 0,
         total_managers=db.scalar(
             select(func.count()).select_from(User).where(
-                User.role == Role.manager,
+                User.role == Role.manager, *([User.store == store] if store else []),
                 User.sub_brand_id.in_(select(SubBrand.id).where(*sb_scope)))) or 0,
         by_brand=by_brand, by_sub_brand=by_sub, by_manager=by_mgr, daily=daily,
         recent=[leads.to_out(r, info.get(r.id, (0, None))) for r in recent],

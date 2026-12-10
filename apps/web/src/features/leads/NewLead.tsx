@@ -1,27 +1,22 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Check, CheckCircle2, CircleAlert, Copy, Mail, Phone, ShieldCheck, User, UserRound } from "lucide-react";
+import { ChevronDown, Mail, Phone, ShieldCheck, User, UserRound } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import hotToast, { Toaster } from "react-hot-toast";
-import { Controller, useForm, type FieldErrors } from "react-hook-form";
-import { z } from "zod";
-import { BrandMark, Button, Card, Combobox, Input, PhotoUpload, Skeleton, Textarea, useToast, Alert } from "../../components/ui";
+import { Controller, FormProvider, useForm, type FieldErrors } from "react-hook-form";
+import { Alert, Button, Card, Combobox, Input, Segmented, Textarea } from "../../components/ui";
 import { api, ApiError, get } from "../../lib/api";
-import { cn, initials } from "../../lib/utils";
-import type { Lead, SubBrand } from "../../types/api";
+import { cn } from "../../lib/utils";
+import { CHANNEL_LABEL, labelOptions, managerOptions, storeNames, toOptions } from "../../lib/lead-options";
+import type { AdminSubBrand, AssignmentPreview, CreatedLead, ManagerOption, SubBrand } from "../../types/api";
+import { useAuth } from "../auth/AuthContext";
+import { AUTO, FIELD_LABEL, empty, schema, toBody, type Form } from "./checkin-schema";
+import { Done, type Created } from "./Confirmation";
+import { EnquiryBasics, ProjectExtras } from "./EnquiryFields";
+import { FileDrop, FileRow, MAX_FILES, uploadDrawing } from "./FileDrop";
+import { SubBrandPicker } from "./SubBrandPicker";
 
-const schema = z.object({
-  full_name: z.string().trim().min(2, "Enter the visitor's full name").max(200),
-  email: z.string().trim().email("Enter a valid email address"),
-  phone: z.string().trim().min(7, "Enter a valid phone number").max(32),
-  sub_brand_id: z.string().min(1, "Select a sub-brand"),
-  photo_id: z.string().optional(),
-  reason: z.string().trim().min(3, "Tell us why you are visiting").max(500, "Keep it under 500 characters"),
-});
-type Form = z.infer<typeof schema>;
-const FIELD_LABEL: Record<keyof Form, string> = {
-  sub_brand_id: "Who you're visiting", full_name: "Full name", phone: "Phone number", email: "Email address", reason: "Reason for visit", photo_id: "Photo",
-};
 const TOAST_ID = "checkin-error"; // one toast at a time: a new error replaces the old one instead of stacking
 
 /** Toast for a form that can't be submitted yet. The inline messages under each field stay; the toast says what's wrong at a glance. */
@@ -31,33 +26,98 @@ function toastInvalid(errs: FieldErrors<Form>) {
   hotToast.error(
     <div className="space-y-1">
       <p className="font-semibold">{keys.length === 1 ? "One detail needs attention" : `${keys.length} details need attention`}</p>
-      <ul className="list-disc pl-4 text-sm font-normal">{keys.map((k) => <li key={k}>{FIELD_LABEL[k]}: {String(errs[k]?.message ?? "check this field")}</li>)}</ul>
+      {keys.length > 3
+        ? <p className="text-sm font-normal">Each one is marked on the form.</p>
+        : <ul className="list-disc pl-4 text-sm font-normal">{keys.map((k) => <li key={k}>{FIELD_LABEL[k]}: {String(errs[k]?.message ?? "check this field")}</li>)}</ul>}
     </div>,
     { id: TOAST_ID, duration: 6000 },
   );
 }
-const empty: Form = { full_name: "", email: "", phone: "", sub_brand_id: "", reason: "", photo_id: "" };
 
-export default function NewLead() {
-  const [created, setCreated] = useState<Lead | null>(null);
-  const [formError, setFormError] = useState(""); const [uploading, setUploading] = useState(false);
+/** Brings the first problem on the page into view, whatever kind of control it is. */
+function showFirstError() {
+  setTimeout(() => {
+    const bad = document.querySelector<HTMLElement>('form [aria-invalid="true"]');
+    const target = bad?.matches('[role="radiogroup"]') ? bad.querySelector<HTMLElement>("button") : bad;
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+  });
+}
+/** One form for both entrances: the public reception page, and (with `staff`) the signed-in registration page. */
+export default function NewLead({ staff = false }: { staff?: boolean }) {
+  const { user } = useAuth();
+  const [created, setCreated] = useState<Created | null>(null);
+  const [formError, setFormError] = useState("");
+  const [files, setFiles] = useState<File[]>([]);
+  const [extrasOpen, setExtrasOpen] = useState(false);
+  const [otherReason, setOtherReason] = useState(false);
   // One key per submission attempt: retries/double-clicks reuse it, a new lead gets a fresh one.
   const idemKey = useRef(crypto.randomUUID());
+  // A tablet can be bookmarked with ?store=Hyderabad; staff default to the store they sit in.
+  const [params] = useSearchParams();
+  const wanted = params.get("store")?.toLowerCase();
+  const store0 = (staff && !wanted ? user?.store : null) ?? "";
+  const blank = { ...empty, store: store0 };
 
-  const { register, handleSubmit, control, watch, reset, setError, setValue, formState: { errors } } =
-    useForm<Form>({ resolver: zodResolver(schema), defaultValues: empty });
+  const form = useForm<Form>({ resolver: zodResolver(schema), defaultValues: blank, shouldFocusError: false });
+  const { register, handleSubmit, control, watch, reset, setError, setValue, getValues, formState: { errors } } = form;
 
-  const subBrands = useQuery({ queryKey: ["public-sub-brands"], queryFn: () => get<SubBrand[]>("/public/sub-brands") });
+  // Staff pick from their own sub-brands; the public page lists every sub-brand taking check-ins.
+  const subBrands = useQuery({
+    queryKey: staff ? ["sub-brands", "staff-form"] : ["public-sub-brands"],
+    queryFn: async () => staff ? (await get<AdminSubBrand[]>("/sub-brands")).filter((s) => s.usable) : get<SubBrand[]>("/public/sub-brands"),
+  });
   const subBrandId = watch("sub_brand_id");
   const reason = watch("reason");
+  const channel = watch("channel");
+  const phone = watch("phone");
+  const email = watch("email");
+  const store = watch("store");
+
+  // The stores on offer are the chosen sub-brand's. Pick it for them when there is only one, or the link names it.
+  const picked = subBrands.data?.find((o) => o.id === subBrandId);
+  const storeList = storeNames(picked ? [picked] : []);
+  const storeKey = storeList.join("\n");
+  useEffect(() => {
+    const names = storeKey ? storeKey.split("\n") : [];
+    if (!names.length || names.includes(getValues("store"))) return;
+    const match = names.find((s) => s.toLowerCase() === wanted) ?? (staff ? names.find((s) => s === user?.store) : undefined);
+    setValue("store", match ?? (names.length === 1 ? names[0] : ""));
+  }, [subBrandId, storeKey, wanted, staff, user?.store, getValues, setValue]);
+
+  // A manager only has one sub-brand: pick it for them.
+  const only = staff && subBrands.data?.length === 1 ? subBrands.data[0].id : "";
+  useEffect(() => { if (only && !subBrandId) setValue("sub_brand_id", only); }, [only, subBrandId, setValue]);
+  useEffect(() => { setValue("assigned_user_id", AUTO); }, [subBrandId, setValue]);
+
+  const managers = useQuery({
+    queryKey: ["managers", subBrandId], enabled: staff && !!subBrandId,
+    queryFn: () => get<ManagerOption[]>(`/sub-brands/${subBrandId}/managers`),
+  });
+  // Wait for typing to stop before asking who this customer dealt with before.
+  const [lookup, setLookup] = useState({ phone: "", email: "" });
+  useEffect(() => { const t = setTimeout(() => setLookup({ phone, email }), 500); return () => clearTimeout(t); }, [phone, email]);
+  const preview = useQuery({
+    queryKey: ["assignment-preview", subBrandId, store, lookup.phone, lookup.email], retry: false,
+    enabled: staff && !!subBrandId && lookup.phone.replace(/\D/g, "").length >= 10,
+    queryFn: async () => (await api.post<{ data: AssignmentPreview }>("/leads/assignment-preview", { sub_brand_id: subBrandId, ...(store && { store }), ...lookup })).data.data,
+  });
+  const returning = preview.data?.existing_customer;
+  useEffect(() => { if (returning && !getValues("customer_type")) setValue("customer_type", "existing"); }, [returning, getValues, setValue]);
+  const mustChoose = !!preview.data?.previous_unavailable;
 
   const submit = useMutation({
-    mutationFn: async ({ photo_id, ...v }: Form) =>
-      (await api.post<{ data: Lead }>("/leads", photo_id ? { ...v, photo_id } : v, { headers: { "Idempotency-Key": idemKey.current } })).data.data,
+    mutationFn: async (values: Form): Promise<Created> => {
+      const lead = (await api.post<{ data: CreatedLead }>(staff ? "/leads/staff" : "/leads", toBody(values, staff), { headers: { "Idempotency-Key": idemKey.current } })).data.data;
+      // The check-in is saved at this point, so a failed upload is reported, not thrown.
+      const failed: string[] = [];
+      for (const f of files) await uploadDrawing(lead.id, f).catch(() => failed.push(f.name));
+      return { lead, values, failed };
+    },
     onSuccess: setCreated,
     onError: (e: ApiError) => {
       setFormError("");
-      const fieldErrs = Object.entries(e.fields);
+      const fieldErrs = Object.entries(e.fields ?? {});
       if (fieldErrs.length) {
         fieldErrs.forEach(([f, m]) => setError(f as keyof Form, { message: m }));
         hotToast.error("Please fix the highlighted fields and try again.", { id: TOAST_ID });
@@ -65,164 +125,152 @@ export default function NewLead() {
     },
   });
 
+  const send = (v: Form) => {
+    if (submit.isPending) return;
+    if (staff && mustChoose && v.assigned_user_id === AUTO) {
+      setError("assigned_user_id", { message: "Choose a manager" });
+      toastInvalid({ assigned_user_id: { type: "required", message: "Choose a manager" } });
+      return;
+    }
+    submit.mutate(v);
+  };
+
+  const invalid = (errs: FieldErrors<Form>) => { toastInvalid(errs); showFirstError(); };
+
   const another = () => {
     idemKey.current = crypto.randomUUID();
-    reset(empty); setCreated(null); setFormError("");
+    reset(blank); setCreated(null); setFormError(""); setFiles([]); setExtrasOpen(false); setOtherReason(false);
     setTimeout(() => window.scrollTo({ top: 0 }), 0);
   };
 
-  if (created) return <Done lead={created} onNext={another} />;
+  if (created) return <Done {...created} staff={staff} onNext={another} />;
 
   const options = subBrands.data ?? [];
   const chosen = options.find((o) => o.id === subBrandId);
+  const phoneEnquiry = channel === "phone";
+
+  // The purpose dropdown fills `reason`; "Other" (and phone enquiries, which need notes) get a text box.
+  const purpose = REASONS.includes(reason) ? reason : otherReason || reason ? OTHER : "";
+  const pickPurpose = (v: string) => {
+    setOtherReason(v === OTHER);
+    setValue("reason", v === OTHER ? "" : v, { shouldValidate: v !== OTHER });
+  };
+  const showExtras = extrasOpen || !!errors.drawing_link;
+
+  const nameField = <Input icon={User} label="Full name" placeholder="e.g. Rahul Patel" autoComplete="name" error={errors.full_name?.message} {...register("full_name")} />;
+  const phoneField = <Input icon={Phone} label="Phone number" type="tel" inputMode="tel" placeholder="+91 98765 43210" autoComplete="tel" error={errors.phone?.message} {...register("phone")} />;
+  const emailField = <Input icon={Mail} label="Email address" type="email" inputMode="email" placeholder="name@example.com" autoComplete="email" error={errors.email?.message} {...register("email")} />;
+  const previous = preview.data?.previous;
+  const customer = (
+    <Group title={staff ? "Customer" : "Your details"}>
+      {staff
+        ? <><div className="grid items-start gap-4 sm:grid-cols-2">{phoneField}{nameField}</div>{emailField}</>
+        : <>{nameField}<div className="grid items-start gap-4 sm:grid-cols-2">{phoneField}{emailField}</div></>}
+      {staff && previous && !mustChoose && <p className="flex items-center gap-2 text-sm text-muted-foreground" aria-live="polite"><UserRound className="size-4 shrink-0 text-brand" aria-hidden />Returning customer, previously with {previous.full_name}{previous.store ? ` (${previous.store} store)` : ""}.</p>}
+    </Group>
+  );
+
+  const visit = (
+    <Group title={phoneEnquiry ? "Enquiry" : staff ? "Visit" : "Your visit"}>
+      <Controller control={control} name="sub_brand_id" render={({ field }) => (
+        <SubBrandPicker options={options} value={field.value} onChange={field.onChange} error={errors.sub_brand_id?.message} loading={subBrands.isLoading} failed={subBrands.isError} />
+      )} />
+      {chosen && !staff && <p className="flex items-center gap-2 text-sm text-muted-foreground" aria-live="polite"><UserRound className="size-4 shrink-0 text-brand" aria-hidden />A manager from {chosen.name} will meet you.</p>}
+      <Controller control={control} name="store" render={({ field }) => {
+        const label = staff ? "Store" : "Which store are you at?";
+        // A couple of stores sit side by side; a longer list becomes a dropdown.
+        return storeList.length > 3
+          ? <Combobox label={label} placeholder="Choose a store" value={field.value} onChange={field.onChange} options={toOptions(storeList)} error={errors.store?.message} />
+          : storeList.length
+            ? <Segmented label={label} value={field.value} onChange={field.onChange} options={toOptions(storeList)} error={errors.store?.message} />
+            : <Combobox label={label} placeholder="Choose a sub-brand first" value="" onChange={field.onChange} options={[]} disabled error={errors.store?.message} />;
+      }} />
+      {!phoneEnquiry && <Combobox label={staff ? "Why are they visiting?" : "Why are you visiting?"} placeholder="Choose a reason" value={purpose} onChange={pickPurpose}
+        options={toOptions([...REASONS, OTHER])} error={purpose === OTHER ? undefined : errors.reason?.message} />}
+      {(phoneEnquiry || purpose === OTHER) && <Textarea label={phoneEnquiry ? "Enquiry notes" : "Reason for visit"} placeholder={phoneEnquiry ? "What did they ask about?" : "Tell us in a few words"} maxLength={500} rows={2}
+        error={errors.reason?.message} {...register("reason")} />}
+    </Group>
+  );
+
+  const project = (
+    <Group title={staff ? "Project" : "About your project"}>
+      <EnquiryBasics visitor={!staff} />
+      <div>
+        <button type="button" aria-expanded={showExtras} aria-controls="project-extras" onClick={() => setExtrasOpen((o) => !o)}
+          className="flex min-h-11 w-full items-center justify-between gap-3 text-left text-sm font-semibold">
+          <span>Add project details <span className="font-normal text-muted-foreground">(optional)</span></span>
+          <ChevronDown className={cn("size-4 shrink-0 transition-transform", showExtras && "rotate-180")} aria-hidden />
+        </button>
+        <div id="project-extras" hidden={!showExtras} className="space-y-4 pt-3">
+          <ProjectExtras />
+          {staff && (
+            <>
+              {files.length > 0 && <ul className="space-y-2">{files.map((f, i) => <FileRow key={`${f.name}-${i}`} name={f.name} size={f.size} onRemove={() => setFiles((x) => x.filter((_, j) => j !== i))} />)}</ul>}
+              <FileDrop room={MAX_FILES - files.length} onFiles={(f) => setFiles((x) => [...x, ...f])} />
+            </>
+          )}
+        </div>
+      </div>
+    </Group>
+  );
+
   return (
-    <div className="mx-auto w-full max-w-xl space-y-6">
+    <div className="mx-auto w-full max-w-xl space-y-5">
       <Toaster position="top-center" gutter={12} containerStyle={{ top: 80 }}
         toastOptions={{
           style: { background: "var(--card)", color: "var(--ink)", border: "1px solid var(--line)", borderRadius: 16, padding: "12px 16px", fontSize: 14, maxWidth: 420, boxShadow: "0 10px 30px -10px rgb(0 0 0 / 0.25)" },
           error: { iconTheme: { primary: "var(--danger)", secondary: "#fff" }, ariaProps: { role: "alert", "aria-live": "assertive" } },
         }} />
       <header className="space-y-2 text-center">
-        <h1 className="text-balance">Welcome. Let's check you in.</h1>
-        <p className="text-muted-foreground">Three quick steps. Your host is notified the moment you finish.</p>
+        <h1 className="text-balance">{staff ? "Register a customer" : "Welcome. Let's check you in."}</h1>
+        <p className="text-muted-foreground">{staff ? "The manager is notified when you save." : "Your host is notified the moment you finish."}</p>
+        {!staff && user && <p><Link to={`/check-ins/new${store0 ? `?store=${encodeURIComponent(store0)}` : wanted ? `?store=${encodeURIComponent(wanted)}` : ""}`} className="btn btn-secondary btn-sm">Signed in? Register as staff and choose the manager</Link></p>}
       </header>
 
-      <Card className="p-5 sm:p-8">
-        <form onSubmit={handleSubmit((v) => !submit.isPending && submit.mutate(v), toastInvalid)} noValidate className="space-y-8">
-          <Step n={1} title="Who are you here to see?">
-            <Controller control={control} name="sub_brand_id" render={({ field }) => subBrands.isLoading ? (
-              <div className="grid gap-3 sm:grid-cols-2"><Skeleton className="h-20" /><Skeleton className="h-20" /></div>
-            ) : options.length > 6 ? (
-              <Combobox label="Sub-brand" size="lg" searchable value={field.value} onChange={field.onChange} placeholder="Search sub-brand or brand" searchPlaceholder="Search sub-brand or brand" emptyText="No matching sub-brands"
-                options={options.map((s) => ({ value: s.id, label: s.name, group: s.brand.name, display: `${s.name} - ${s.brand.name}` }))} error={errors.sub_brand_id?.message} />
-            ) : (
-              <div>
-                <div role="radiogroup" aria-label="Sub-brand" aria-invalid={!!errors.sub_brand_id} className="grid gap-3 sm:grid-cols-2">
-                  {options.map((s) => {
-                    const on = field.value === s.id;
-                    return (
-                      <button key={s.id} type="button" role="radio" aria-checked={on} onClick={() => field.onChange(s.id)}
-                        className={cn("relative flex min-h-20 cursor-pointer items-center gap-3 rounded-2xl border-2 p-3.5 text-left transition-all duration-150 active:scale-[0.99]",
-                          on ? "border-brand bg-tint" : "border-line bg-card hover:border-blush hover:bg-tint/40")}>
-                        {s.logo_url ? <BrandMark name={s.name} logoUrl={s.logo_url} bg={s.logo_bg} className="size-11 text-base" /> : <span className={cn("grid size-11 shrink-0 place-items-center rounded-xl font-display text-base font-extrabold transition-colors", on ? "bg-brand text-white" : "bg-ground text-deep ring-1 ring-line ring-inset")} aria-hidden>{initials(s.name)}</span>}
-                        <span className="min-w-0 flex-1"><span className="block truncate font-display text-base font-bold">{s.name}</span><span className="block truncate text-sm text-muted-foreground">{s.brand.name}</span></span>
-                        <span className={cn("grid size-6 shrink-0 place-items-center rounded-full border-2 transition-colors", on ? "border-brand bg-brand text-white" : "border-line")} aria-hidden>{on && <Check className="size-4" strokeWidth={3} />}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-                {(errors.sub_brand_id || subBrands.isError) && <p role="alert" className="mt-2 flex items-center gap-1.5 text-sm font-medium text-danger"><CircleAlert className="size-4" aria-hidden />{errors.sub_brand_id?.message ?? "Could not load sub-brands"}</p>}
-              </div>
-            )} />
-            {chosen && <p className="flex items-center gap-2 text-sm text-muted-foreground" aria-live="polite"><UserRound className="size-4 shrink-0 text-brand" aria-hidden />A manager from {chosen.name} will meet you.</p>}
-          </Step>
+      <Card className="p-5 sm:p-7">
+        <FormProvider {...form}>
+          <form onSubmit={handleSubmit(send, invalid)} noValidate className="space-y-6">
+            {staff && (
+              <Controller control={control} name="channel" render={({ field }) => (
+                <Segmented label="Type" value={field.value} onChange={field.onChange} options={labelOptions(CHANNEL_LABEL)} />
+              )} />
+            )}
+            {visit}
+            {customer}
+            {project}
 
-          <Step n={2} title="Your details">
-            <Input large icon={User} label="Full name" placeholder="e.g. Rahul Patel" autoComplete="name" error={errors.full_name?.message} {...register("full_name")} />
-            <Input large icon={Phone} label="Phone number" type="tel" inputMode="tel" placeholder="+91 98765 43210" autoComplete="tel" error={errors.phone?.message} {...register("phone")} />
-            <Input large icon={Mail} label="Email address" type="email" inputMode="email" placeholder="name@example.com" autoComplete="email" error={errors.email?.message} {...register("email")} />
-            <Controller control={control} name="photo_id" render={({ field }) => (
-              <PhotoUpload label="Photo" hint="Helps the team recognise you at reception." onChange={field.onChange} onBusyChange={setUploading}
-                upload={async (blob) => (await api.post<{ data: { photo_id: string } }>("/public/photos", blob, { headers: { "Content-Type": blob.type } })).data.data.photo_id} />
-            )} />
-          </Step>
+            {staff && subBrandId && (
+              <Group title="Assigned manager">
+                {previous && mustChoose && <Alert tone="error">{previous.full_name} dealt with this customer before but is unavailable. Choose another manager.</Alert>}
+                <Controller control={control} name="assigned_user_id" render={({ field }) => (
+                  <Combobox label="Manager" hint="Keep automatic, or choose anyone in this sub-brand." value={field.value} onChange={field.onChange} error={errors.assigned_user_id?.message}
+                    placeholder="Choose a manager" loading={managers.isLoading}
+                    options={[
+                      ...(mustChoose ? [] : [{ value: AUTO, label: preview.data?.suggested ? `Automatic: ${preview.data.suggested.full_name}` : "Automatic (fewest active leads)" }]),
+                      ...managerOptions(managers.data ?? [], store),
+                    ]} />
+                )} />
+              </Group>
+            )}
 
-          <Step n={3} title="Why are you visiting?">
-            <div className="flex flex-wrap gap-2" role="group" aria-label="Common reasons">
-              {REASONS.map((r) => {
-                const on = reason === r;
-                return (
-                  <button key={r} type="button" aria-pressed={on} onClick={() => setValue("reason", r, { shouldValidate: true })}
-                    className={cn("min-h-11 cursor-pointer rounded-full border px-4 text-sm font-medium transition-colors",
-                      on ? "border-brand bg-tint text-deep" : "border-line bg-card text-ink hover:border-blush hover:bg-tint/40")}>{r}</button>
-                );
-              })}
+            {formError && <Alert tone="error">{formError}</Alert>}
+            <div className={cn("sticky bottom-0 -mb-3 space-y-2 bg-card/95 py-3 backdrop-blur", staff && "max-lg:bottom-24")}>
+              <Button type="submit" size="lg" loading={submit.isPending} className="w-full">{staff ? "Save check-in" : "Check in"}</Button>
+              <p className="text-center text-xs text-muted-foreground"><ShieldCheck className="mr-1 inline size-3.5 align-text-bottom" aria-hidden />{staff ? "Saved under your name." : "Your details are only shared with the team you're visiting."}</p>
             </div>
-            <Textarea label="Reason for visit" placeholder="Pick one above or type your own" maxLength={500} rows={2}
-              error={errors.reason?.message} {...register("reason")} />
-          </Step>
-
-          {formError && <Alert tone="error">{formError}</Alert>}
-          <div className="sticky bottom-3 -mx-1 space-y-3 rounded-2xl bg-card/90 p-1 backdrop-blur">
-            <Button type="submit" size="lg" loading={submit.isPending} disabled={uploading} className="w-full">{uploading ? "Uploading photo…" : "Check in"}</Button>
-            <p className="text-center text-xs text-muted-foreground"><ShieldCheck className="mr-1 inline size-3.5 align-text-bottom" aria-hidden />Your details are only shared with the team you're visiting.</p>
-          </div>
-        </form>
+          </form>
+        </FormProvider>
       </Card>
     </div>
   );
 }
 
-const REASONS = ["Meeting", "Interview", "Delivery", "Enquiry", "Other"];
+const OTHER = "Other";
+const REASONS = ["Meeting", "Interview", "Delivery", "Enquiry"];
 
-/** Numbered section so the visitor always knows where they are. */
-function Step({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
-  return (
-    <section className="space-y-4" aria-labelledby={`step-${n}`}>
-      <h2 id={`step-${n}`} className="flex items-center gap-3">
-        <span className="grid size-8 shrink-0 place-items-center rounded-full bg-ink font-display text-sm font-bold text-ground" aria-hidden>{n}</span>{title}
-      </h2>
-      <div className="flex flex-col gap-4">{children}</div>
-    </section>
-  );
-}
-
-const RESET_SECONDS = 30;
-
-/** Confirmation. Resets itself after a countdown so the next visitor never sees the previous one's details. */
-function Done({ lead, onNext }: { lead: Lead; onNext(): void }) {
-  const toast = useToast();
-  const [left, setLeft] = useState(RESET_SECONDS);
-  const [paused, setPaused] = useState(false);
-  useEffect(() => {
-    if (paused) return;
-    if (left <= 0) { onNext(); return; }
-    const t = setTimeout(() => setLeft((n) => n - 1), 1000);
-    return () => clearTimeout(t);
-  }, [left, paused, onNext]);
-
-  return (
-    <div className="mx-auto max-w-2xl space-y-4">
-      <Card>
-        <div className="bg-hero px-6 py-10 text-center text-white sm:px-8">
-          <span className="mx-auto grid size-16 place-items-center rounded-full bg-white/15 ring-1 ring-white/30 ring-inset"><CheckCircle2 className="size-9" aria-hidden /></span>
-          <h1 className="mt-4 text-balance text-white">
-            {lead.already_checked_in ? `You're already checked in, ${lead.full_name.split(" ")[0]}` : lead.repeat_count ? `Welcome back, ${lead.full_name.split(" ")[0]}` : `You're checked in, ${lead.full_name.split(" ")[0]}`}</h1>
-          <p className="mt-2 text-hero-soft">
-            {lead.already_checked_in ? `We found your check-in from a moment ago, so we haven't made a second one. ${lead.assigned_manager.full_name} already knows you're here.`
-              : `${lead.assigned_manager.full_name} has been notified and will meet you shortly.`}</p>
-        </div>
-        <div className="space-y-6 p-6 sm:p-8">
-          <div className="flex items-center gap-4 rounded-2xl border border-blush bg-tint p-4">
-            {lead.has_photo ? <img src={`/api/v1/leads/${lead.id}/photo`} alt="" className="size-12 shrink-0 rounded-full object-cover" /> : <Avatar name={lead.assigned_manager.full_name} large />}
-            <div className="leading-snug"><p className="text-xs text-muted-foreground">You'll be met by</p><p className="font-display text-base font-bold">{lead.assigned_manager.full_name}</p>
-              <p className="text-sm text-muted-foreground">{lead.sub_brand.name} · {lead.brand.name}</p></div>
-          </div>
-          <dl className="divide-y divide-line text-sm">
-            <Row k="Visiting" v={lead.sub_brand.name} />
-            <Row k="Reason for visit" v={lead.reason} />
-            <Row k="Reference" v={
-              <button onClick={() => { navigator.clipboard?.writeText(lead.id); toast.success("Reference copied"); }} className="btn btn-ghost btn-sm tabular-nums" title="Copy full reference">
-                {lead.id.slice(0, 8).toUpperCase()}<Copy className="size-4" aria-hidden />
-              </button>} />
-          </dl>
-          <div className="space-y-3">
-            <Button autoFocus onClick={onNext} size="lg" className="w-full">Check in another visitor</Button>
-            <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground" aria-live="off">
-              <span>{paused ? "Paused" : `This screen clears in ${left}s to protect your details`}</span>
-              <button type="button" onClick={() => { setPaused((p) => !p); if (paused) setLeft(RESET_SECONDS); }} className="font-medium text-brand hover:underline">{paused ? "Resume" : "Keep open"}</button>
-            </div>
-            <div className="h-1 overflow-hidden rounded-full bg-ground" aria-hidden><div className="h-full rounded-full bg-brand transition-[width] duration-1000 ease-linear" style={{ width: paused ? "100%" : `${(left / RESET_SECONDS) * 100}%` }} /></div>
-          </div>
-        </div>
-      </Card>
-    </div>
-  );
-}
-
-const Avatar = ({ name, large }: { name: string; large?: boolean }) =>
-  <span className={`grid shrink-0 place-items-center rounded-full bg-white font-display font-bold text-deep ring-1 ring-blush ring-inset ${large ? "size-12 text-base" : "size-6 text-xs"}`}>{initials(name)}</span>;
-
-const Row = ({ k, v }: { k: string; v: React.ReactNode }) => (
-  <div className="flex items-center justify-between gap-4 py-4"><dt className="text-muted-foreground">{k}</dt><dd className="max-w-[60%] text-right font-medium">{v}</dd></div>
+const Group = ({ title, children }: { title: string; children: React.ReactNode }) => (
+  <section aria-label={title} className="space-y-4">
+    <h2 className="border-b border-line pb-2">{title}</h2>
+    {children}
+  </section>
 );

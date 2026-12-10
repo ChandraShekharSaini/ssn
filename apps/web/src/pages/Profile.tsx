@@ -11,10 +11,9 @@ import type { AdminSubBrand, Role, User } from "../types/api";
 
 const ACCESS: Record<Role, string[]> = {
   super_admin: ["Create brands and assign their admins", "Manage every user, brand and sub-brand", "View, search and export all check-ins", "View the full audit log"],
-  admin: ["Manage the brands you are assigned to", "Create sub-brands and assign their owners", "Add sub brand admins, managers and receptionists", "View, search and export your brands' check-ins", "View your brands' audit log"],
-  sub_brand_admin: ["Manage the sub-brands you own", "Add managers and receptionists for your sub-brands", "View, search and export their check-ins"],
-  manager: ["View and work the check-ins assigned to you", "Export your check-ins to CSV"],
-  receptionist: ["View and search your sub-brand's check-ins", "Export check-ins to CSV", "Open the public check-in form"],
+  admin: ["Manage the brands you are assigned to", "Create sub-brands and assign their owners", "Add sub brand admins and managers", "View, search and export your brands' check-ins", "View your brands' audit log"],
+  sub_brand_admin: ["Manage the sub-brands you own", "Add managers for your sub-brands", "Register, edit and reassign their check-ins", "Search and export them"],
+  manager: ["Register walk-ins and phone enquiries", "Update and hand over the check-ins assigned to you", "Export your check-ins to CSV"],
 };
 
 export default function Profile() {
@@ -37,7 +36,7 @@ export default function Profile() {
               {ACCESS[user.role].map((a) => <li key={a} className="flex gap-3"><Check className="mt-1 size-4 shrink-0 text-primary" aria-hidden />{a}</li>)}
             </ul>
           </Card>
-          {(user.role === "sub_brand_admin" || user.role === "manager" || user.role === "receptionist") && <MySubBrands role={user.role} />}
+          {(user.role === "sub_brand_admin" || user.role === "manager") && <MySubBrands role={user.role} />}
         </div>
 
         <div className="space-y-6">
@@ -120,7 +119,7 @@ function MySubBrands({ role }: { role: Role }) {
   const mine = subs.data ?? [];
   return (
     <Card>
-      <CardHeader title={role === "sub_brand_admin" ? "Your sub-brands" : "Your sub-brand"} description={role === "sub_brand_admin" ? "The sub-brands you own." : role === "manager" ? "Check-ins here are assigned to you in rotation." : "The desk you handle check-ins for."} />
+      <CardHeader title={role === "sub_brand_admin" ? "Your sub-brands" : "Your sub-brand"} description={role === "sub_brand_admin" ? "The sub-brands you own." : "New check-ins here are shared by who has the fewest active leads."} />
       <div className="flex flex-wrap gap-2 p-5">
         {mine.length ? mine.map((s) => <Badge key={s.id} tone="success">{s.name} · {s.brand.name}</Badge>)
           : <p className="text-sm text-muted-foreground">{subs.isLoading ? <span className="inline-flex items-center gap-2"><Loader label="Loading your sub-brands" />Loading…</span> : "None assigned yet. Ask your sub brand admin or admin."}</p>}

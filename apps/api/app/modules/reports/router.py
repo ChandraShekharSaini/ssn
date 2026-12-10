@@ -11,7 +11,11 @@ from app.modules.leads.router import Filters
 router = APIRouter(prefix="/reports", tags=["reports"])
 
 _HEADER = ["Check-in Reference", "Full Name", "Email", "Phone", "Brand", "Sub-brand",
-           "Assigned Manager", "Registered By", "Registered At (UTC)"]
+           "Assigned Manager", "Registered By", "Registered At (UTC)", "Channel", "Location", "Lead Source",
+           "Customer Type", "Project Stage", "Product Category", "Status", "Reason", "Quotation Value",
+           "Order Value", "Drawing Link", "Store"]
+_LABEL = {"walk_in": "Walk-in", "phone": "Phone enquiry", "new": "New", "in_progress": "In progress",
+          "won": "Won", "lost": "Lost", "existing": "Existing"}
 
 
 def _safe(v: str) -> str:
@@ -34,7 +38,13 @@ def export_leads(user: CurrentUser, db: Db, f: Filters):
             w.writerow([lead.id, _safe(lead.full_name), _safe(lead.email), lead.phone,
                         _safe(lead.brand.name), _safe(lead.sub_brand.name),
                         _safe(lead.assignee.full_name), _safe(lead.creator.full_name) if lead.creator else 'Public form',
-                        lead.created_at.isoformat()])
+                        lead.created_at.isoformat(), _LABEL[lead.channel], _safe(lead.location or ""),
+                        lead.lead_source or "", _LABEL.get(lead.customer_type, ""), lead.project_stage or "",
+                        lead.product_category or "", _LABEL.get(lead.status, ""), _safe(lead.reason),
+                        # Per row only: values are never totalled across sub-brands.
+                        lead.quotation_value if lead.quotation_value is not None else "",
+                        lead.order_value if lead.order_value is not None else "",
+                        _safe(lead.drawing_link or ""), lead.store or ""])
             yield buf.getvalue()
 
     return StreamingResponse(rows(), media_type="text/csv",

@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Button, Card, CardHeader, EmptyState, Skeleton } from "../../components/ui";
+import { Button, Card, CardHeader, Combobox, EmptyState, Skeleton } from "../../components/ui";
 import { get } from "../../lib/api";
+import { storeNames, toOptions } from "../../lib/lead-options";
 import { atLeast } from "../../lib/roles";
 import { cn, initials, isoDay } from "../../lib/utils";
-import type { CountBy, Dashboard as DashboardData, Role } from "../../types/api";
+import type { AdminSubBrand, CountBy, Dashboard as DashboardData, Role } from "../../types/api";
 import { useAuth } from "../auth/AuthContext";
 import { DailyBars, ShareBar, seriesColor } from "./charts";
 
@@ -15,7 +16,6 @@ const SCOPE_NOTE: Record<Role, string> = {
   admin: "The brands you manage.",
   sub_brand_admin: "The sub-brands you own.",
   manager: "Check-ins assigned to you.",
-  receptionist: "Your sub-brand's front desk.",
 };
 type Tab = "brand" | "sub_brand" | "manager";
 
@@ -50,11 +50,14 @@ export default function Dashboard() {
   const { user } = useAuth();
   const [days, setDays] = useState<number>(30);
   const [tab, setTab] = useState<Tab>("sub_brand");
+  const [store, setStore] = useState("");
+  const canPickStore = atLeast(user, "sub_brand_admin");
+  const subBrands = useQuery({ queryKey: ["sub-brands", "filter"], enabled: canPickStore, queryFn: () => get<AdminSubBrand[]>("/sub-brands") });
 
   const to = new Date(); const from = new Date(); from.setDate(to.getDate() - (days - 1));
   const q = useQuery({
-    queryKey: ["dashboard", days, isoDay(to)],
-    queryFn: () => get<DashboardData>("/dashboard/summary", { date_from: isoDay(from), date_to: isoDay(to) }),
+    queryKey: ["dashboard", days, isoDay(to), store],
+    queryFn: () => get<DashboardData>("/dashboard/summary", { date_from: isoDay(from), date_to: isoDay(to), ...(store && { store }) }),
     placeholderData: (p) => p,
   });
   const d = q.data;
@@ -77,14 +80,17 @@ export default function Dashboard() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1>{greeting()}, {user?.full_name.split(" ")[0]}</h1>
-          <p className="mt-2 text-sm text-muted-foreground">{today} · {SCOPE_NOTE[user?.role ?? "super_admin"]}</p>
+          <p className="mt-2 text-sm text-muted-foreground">{today} · {SCOPE_NOTE[user?.role ?? "super_admin"]}{user?.store ? ` ${user.store} store.` : store ? ` ${store} store.` : ""}</p>
         </div>
+        <div className="flex flex-wrap items-center gap-3">
+        {canPickStore && <div className="w-44"><Combobox ariaLabel="Store" size="default" value={store} onChange={setStore} allLabel="All stores" options={toOptions(storeNames(subBrands.data ?? []))} /></div>}
         <div data-tour="dash-range" className="grid grid-flow-col gap-1 rounded-full border border-line bg-ground p-1" role="group" aria-label="Date range">
           {RANGES.map((n) => (
             <button key={n} onClick={() => setDays(n)} aria-pressed={days === n}
               className={cn("min-h-9 rounded-ctl px-4 text-sm font-medium transition-colors",
                 days === n ? "bg-card font-semibold text-deep shadow-sm" : "text-muted-foreground hover:text-ink")}>{n} days</button>
           ))}
+        </div>
         </div>
       </div>
 
@@ -122,7 +128,7 @@ export default function Dashboard() {
 
             <Card className="self-start">
               <CardHeader title="Latest check-ins" action={
-                <Link to="/check-ins" className="btn btn-secondary btn-sm">View all</Link>} />
+                <Link to={store ? `/check-ins?store=${store}` : "/check-ins"} className="btn btn-secondary btn-sm">View all</Link>} />
               {!d ? <div className="p-5"><Skeleton className="h-48" /></div> : d.recent.length === 0 ? <EmptyState title="No check-ins yet" text="New visitors appear here as they sign in." /> : (
                 <ul className="divide-y">
                   {d.recent.slice(0, 8).map((l) => (

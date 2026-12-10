@@ -17,7 +17,7 @@ from app.core.security import hash_password
 from app.modules.brands import service as brands
 from app.modules.brands.schemas import BrandCreate
 from app.modules.sub_brands import service as sub_brands
-from app.modules.sub_brands.schemas import SubBrandCreate
+from app.modules.sub_brands.schemas import LocationIn, SubBrandCreate
 from app.modules.users import service as users
 from app.modules.users.models import Role, User
 from app.modules.users.schemas import UserCreate
@@ -26,14 +26,14 @@ from app.seed_accounts import (
     BRAND_ADMIN,
     PASSWORD,
     PLACEHOLDER_PASSWORD,
-    SUB_BRANDS,
+    STORES, SUB_BRANDS,
     SUPER_ADMIN,
     SUPER_ADMIN_PASSWORD,
     set_password,
 )
 
 TABLES = [
-    "lead_photos", "idempotency_keys", "leads", "audit_logs",
+    "lead_photos", "lead_files", "idempotency_keys", "leads", "audit_logs",
     "auth_sessions", "brand_admins", "users", "sub_brands", "brands",
 ]
 
@@ -64,7 +64,7 @@ def main() -> None:
         set_password(db, brand_admin, PASSWORD)
         print(f"  admin         {ba_email}")
 
-        for sb_name, sb_desc, owner_email, managers, receptionists in SUB_BRANDS:
+        for sb_name, sb_desc, owner_email, managers in SUB_BRANDS:
             owner = users.create(db, brand_admin, UserCreate(
                 full_name=f"{sb_name} Admin", email=owner_email,
                 password=PLACEHOLDER_PASSWORD, role=Role.sub_brand_admin, brand_id=brand.id))
@@ -72,15 +72,17 @@ def main() -> None:
             print(f"  sub_brand_admin {owner_email}")
 
             sb = sub_brands.create(db, brand_admin, SubBrandCreate(
-                brand_id=brand.id, name=sb_name, description=sb_desc, assigned_user_id=owner.id))
+                brand_id=brand.id, name=sb_name, description=sb_desc, assigned_user_id=owner.id,
+                location={"name": STORES[0]}))
+            for name in STORES[1:]:
+                sub_brands.add_location(db, brand_admin, sb.id, LocationIn(name=name))
 
-            for role, team in ((Role.manager, managers), (Role.receptionist, receptionists)):
-                for full_name, email in team:
-                    member = users.create(db, owner, UserCreate(
-                        full_name=full_name, email=email,
-                        password=PLACEHOLDER_PASSWORD, role=role, sub_brand_id=sb.id))
-                    set_password(db, member, PASSWORD)
-                    print(f"  {role.value:<15} {email}")
+            for i, (full_name, email) in enumerate(managers):
+                member = users.create(db, owner, UserCreate(
+                    full_name=full_name, email=email, store=STORES[i % len(STORES)],
+                    password=PLACEHOLDER_PASSWORD, role=Role.manager, sub_brand_id=sb.id))
+                set_password(db, member, PASSWORD)
+                print(f"  manager         {email}")
 
         print(f"\nDone. Super admin password: {SUPER_ADMIN_PASSWORD}; all other accounts: {PASSWORD}")
 

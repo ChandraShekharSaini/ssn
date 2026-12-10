@@ -3,7 +3,7 @@
 Safe to re-run: earlier seeded check-ins (`seed-*` idempotency keys and @example.com leads in
 these sub-brands) are replaced, real check-ins are left alone. Reads DATABASE_URL from .env.
 
-    .venv/bin/python scripts/seed_checkins.py [--days 30] [--moon-baker N] [--tentuff N]
+    .venv/bin/python scripts/seed_checkins.py [--days 30] [--moon-baker N] [--tentuff N] [--only Tentuff]
 """
 import argparse
 import os
@@ -17,7 +17,6 @@ from app.cli import _purge_seed_leads, seed_demo_leads
 from app.core.database import SessionLocal
 from app.modules.leads.models import Lead
 from app.modules.sub_brands.models import SubBrand
-from app.modules.users.models import Role, User
 
 
 def main() -> None:
@@ -25,8 +24,11 @@ def main() -> None:
     p.add_argument("--days", type=int, default=30)
     p.add_argument("--moon-baker", type=int, help="check-ins to create (default: 3 a day)")
     p.add_argument("--tentuff", type=int, help="check-ins to create (default: about 2 a day)")
+    p.add_argument("--only", choices=["Moon & Baker", "Tentuff"], help="add to one sub-brand and delete nothing")
     args = p.parse_args()
     counts = {"Moon & Baker": args.moon_baker or args.days * 3, "Tentuff": args.tentuff or round(args.days * 2.2)}
+    if args.only:
+        counts = {args.only: counts[args.only]}
 
     with SessionLocal() as db:
         subs = {sb.name: sb for sb in db.scalars(select(SubBrand)).unique()}
@@ -34,21 +36,13 @@ def main() -> None:
         if missing:
             sys.exit(f"Missing sub-brand(s): {', '.join(missing)}. Run scripts/wipe_and_rebuild.py first.")
         ids = {n: subs[n].id for n in counts}
-        desk = {
-            n: list(db.scalars(select(User).where(
-                User.role == Role.receptionist, User.sub_brand_id == ids[n], User.is_active)))
-            for n in counts
-        }
-        purged = _purge_seed_leads(db, ids)
-        made = seed_demo_leads(db, ids, desk, days=args.days, counts=counts)
+        purged = 0 if args.only else _purge_seed_leads(db, ids)
+        made = seed_demo_leads(db, ids, days=args.days, counts=counts)
 
         print(f"Replaced {purged} earlier seeded check-ins. Created, over the last {args.days} days:")
         for n in counts:
             total = db.scalar(select(func.count()).select_from(Lead).where(Lead.sub_brand_id == ids[n]))
-            logged = db.scalar(select(func.count()).select_from(Lead).where(
-                Lead.sub_brand_id == ids[n], Lead.created_by.is_not(None)))
-            print(f"  {n:<13} +{made[n]} (total {total}; {logged} logged by a receptionist, "
-                  f"{total - logged} public)")
+            print(f"  {n:<13} +{made[n]} (total {total})")
 
 
 if __name__ == "__main__":

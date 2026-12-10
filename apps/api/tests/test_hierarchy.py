@@ -1,4 +1,4 @@
-"""Role hierarchy: super_admin > admin (brands) > sub_brand_admin (owns sub-brands) > manager > receptionist.
+"""Role hierarchy: super_admin > admin (brands) > sub_brand_admin (owns sub-brands) > manager.
 
 Runs against a migrated Postgres given by TEST_DATABASE_URL; skipped otherwise. Every run
 creates its own uniquely named brands/users, so it is safe to re-run on the same database.
@@ -49,7 +49,7 @@ def world():
     from app.core.security import hash_password
     from app.main import app
     from app.modules.brands.models import Brand
-    from app.modules.sub_brands.models import SubBrand
+    from app.modules.sub_brands.models import SubBrand, SubBrandLocation
     from app.modules.users.models import Role, User
 
     tag = uuid.uuid4().hex[:8]
@@ -68,9 +68,9 @@ def world():
         admin_a.admin_brands = [brands["A"]]; admin_b.admin_brands = [brands["B"]]
         mgr = {k: user(f"s{k}", Role.sub_brand_admin, brand_id=brands[k[0]].id) for k in ("A1", "A2", "B1")}
         for k, m in mgr.items():
-            sb = SubBrand(brand_id=brands[k[0]].id, name=f"Sub{k} {tag}", assigned_user_id=m.id)
+            sb = SubBrand(brand_id=brands[k[0]].id, name=f"Sub{k} {tag}", assigned_user_id=m.id,
+                          locations=[SubBrandLocation(name="Hyderabad")])
             db.add(sb); db.flush(); ids[f"sb{k}"] = sb.id
-        user("rA1", Role.receptionist, brand_id=brands["A"].id, sub_brand_id=ids["sbA1"])
         # two managers on SubA1 take check-ins in rotation; SubA2 and SubB1 have none (owner fallback)
         for key in ("mgrA1a", "mgrA1b"):
             user(key, Role.manager, brand_id=brands["A"].id, sub_brand_id=ids["sbA1"])
@@ -108,7 +108,7 @@ def test_brand_visibility_and_management(world):
 
 def test_sub_brand_scope(world):
     t, ids = world["tag"], world["ids"]
-    admin_a, mgr, rec = world["as_"]("adminA"), world["as_"]("sA1"), world["as_"]("rA1")
+    admin_a, mgr, rec = world["as_"]("adminA"), world["as_"]("sA1"), world["as_"]("mgrA1a")
     assert names(admin_a.data("/sub-brands")) == {f"SubA1 {t}", f"SubA2 {t}"}
     assert names(mgr.data("/sub-brands")) == {f"SubA1 {t}"}
     assert names(rec.data("/sub-brands")) == {f"SubA1 {t}"}
@@ -129,7 +129,7 @@ def test_sub_brand_scope(world):
                          json={"assigned_user_id": str(ids["sA1"])}).status_code == 200
     # ... and a brand-B admin can't create under brand A
     r = world["as_"]("adminB").post("/sub-brands", json={
-        "brand_id": str(ids["brandA"]), "name": "x", "assigned_user_id": str(ids["sB1"])})
+        "brand_id": str(ids["brandA"]), "name": "x", "assigned_user_id": str(ids["sB1"]), "location": {"name": "Pune"}})
     assert r.status_code == 422
 
 
@@ -143,12 +143,11 @@ def test_lead_scope_follows_the_hierarchy(world):
     assert seen("adminB") == {f"SubB1 {t}"}
     assert seen("sA2") <= {f"SubA1 {t}", f"SubA2 {t}"} and f"SubB1 {t}" not in seen("sA2")
     assert seen("sB1") == {f"SubB1 {t}"}
-    assert seen("rA1") == {f"SubA1 {t}"}
     assert seen("mgrA1a") | seen("mgrA1b") <= {f"SubA1 {t}"}
     rows = world["as_"]("sa").data("/leads", params={"q": t})["items"]
     b1 = next(r for r in rows if r["sub_brand"]["name"] == f"SubB1 {t}")
     assert world["as_"]("adminA").get(f"/leads/{b1['id']}").status_code == 404
-    assert world["as_"]("rA1").get(f"/leads/{b1['id']}").status_code == 404
+    assert world["as_"]("mgrA1a").get(f"/leads/{b1['id']}").status_code == 404
     assert world["as_"]("adminB").get(f"/leads/{b1['id']}").status_code == 200
     exp = world["as_"]("adminA").get("/reports/leads/export", params={"q": t})
     assert exp.status_code == 200 and "SubB1" not in exp.text and "SubA2" in exp.text
@@ -163,8 +162,9 @@ def test_dashboard_is_scoped(world):
 
 def test_user_management_follows_rank_and_tenancy(world):
     t, ids = world["tag"], world["ids"]
-    sa, admin_a, mgr, rec = (world["as_"](k) for k in ("sa", "adminA", "sA1", "rA1"))
+    sa, admin_a, mgr, rec = (world["as_"](k) for k in ("sa", "adminA", "sA1", "mgrA1a"))
     def new(role, email, **kw):
+        kw = {"store": "Hyderabad", **kw} if role == "manager" else kw
         return dict(full_name="New Person", email=f"{email}.{t}@t.io", password=PASSWORD, role=role, **kw)
 
     assert rec.get("/users").status_code == 403
@@ -178,9 +178,9 @@ def test_user_management_follows_rank_and_tenancy(world):
     assert mgr.post("/users", json=new("manager", "m1", sub_brand_id=str(ids["sbA2"]))).status_code == 422
     r = mgr.post("/users", json=new("manager", "m2", sub_brand_id=str(ids["sbA1"])))
     assert r.status_code == 201 and r.json()["data"]["role"] == "manager"
-    assert admin_a.post("/users", json=new("receptionist", "x6", sub_brand_id=str(ids["sbB1"]))).status_code == 422
-    assert mgr.post("/users", json=new("receptionist", "x7", sub_brand_id=str(ids["sbA2"]))).status_code == 422
-    r = mgr.post("/users", json=new("receptionist", "x8", sub_brand_id=str(ids["sbA1"])))
+    assert admin_a.post("/users", json=new("manager", "x6", sub_brand_id=str(ids["sbB1"]))).status_code == 422
+    assert admin_a.post("/users", json=new("receptionist", "x7", sub_brand_id=str(ids["sbA1"]))).status_code == 422  # role removed
+    r = mgr.post("/users", json=new("manager", "x8", sub_brand_id=str(ids["sbA1"])))
     assert r.status_code == 201 and r.json()["data"]["brand_id"] == str(ids["brandA"])
     # placement is required for the role
     assert sa.post("/users", json=new("admin", "x9")).status_code == 422
@@ -192,22 +192,22 @@ def test_user_management_follows_rank_and_tenancy(world):
     # visibility: strictly lower tiers inside your tenancy only
     emails = lambda api: {u["email"] for u in api.data("/users")}
     mine = emails(admin_a)
-    assert f"sa1.{t}@t.io" in mine and f"ra1.{t}@t.io" in mine
+    assert f"sa1.{t}@t.io" in mine and f"mgra1a.{t}@t.io" in mine
     assert f"sb1.{t}@t.io" not in mine and f"adminb.{t}@t.io" not in mine
-    assert {u["role"] for u in admin_a.data("/users")} <= {"admin", "sub_brand_admin", "manager", "receptionist"}  # includes themselves
-    assert {u["role"] for u in mgr.data("/users")} <= {"sub_brand_admin", "manager", "receptionist"}
+    assert {u["role"] for u in admin_a.data("/users")} <= {"admin", "sub_brand_admin", "manager"}  # includes themselves
+    assert {u["role"] for u in mgr.data("/users")} <= {"sub_brand_admin", "manager"}
     assert world["as_"]("mgrA1a").get("/users").status_code == 403  # managers don't manage the team
     assert f"sb1.{t}@t.io" in emails(sa)
     assert admin_a.get(f"/users/{ids['sB1']}").status_code == 404
     assert admin_a.patch(f"/users/{ids['adminB']}", json={"full_name": "Hacked"}).status_code == 404
     assert mgr.patch(f"/users/{ids['sA2']}/status", json={"is_active": False}).status_code == 404
-    assert admin_a.patch(f"/users/{ids['rA1']}", json={"sub_brand_id": str(ids["sbB1"])}).status_code == 422
+    assert admin_a.patch(f"/users/{ids['mgrA1a']}", json={"sub_brand_id": str(ids["sbB1"])}).status_code == 422
 
 
 def test_audit_log_is_limited_to_the_admins_own_brands(world):
     t = world["tag"]
     assert world["as_"]("sA1").get("/audit-logs").status_code == 403
-    assert world["as_"]("rA1").get("/audit-logs").status_code == 403
+    assert world["as_"]("mgrA1a").get("/audit-logs").status_code == 403
     sa_actions = world["as_"]("sa").data("/audit-logs", params={"page_size": 100})["items"]
     assert any(a["user_name"] == f"sa {t}" or a["user_name"] for a in sa_actions)
     admin_logs = world["as_"]("adminA").data("/audit-logs", params={"page_size": 100})["items"]
@@ -230,14 +230,19 @@ def _active_managers(world, key="sA1"):
     return {u["id"] for u in rows if u["is_active"]}
 
 
-def test_round_robin_cycles_through_every_manager(world):
+def _loads(world, key="sA1", sb="sbA1"):
+    return {m["id"]: m["active_leads"] for m in world["as_"](key).data(f"/sub-brands/{world['ids'][sb]}/managers")}
+
+
+def test_new_customers_go_to_the_least_loaded_manager(world):
     managers = _active_managers(world)
-    n = len(managers)
-    assert n >= 2
-    seq = [_post_lead(world, "sbA1", f"a{i}") for i in range(2 * n)]
-    assert set(seq) == managers
-    assert len(set(seq[:n])) == n  # a full lap hits each manager once
-    assert seq[:n] == seq[n:]  # and the order repeats
+    assert len(managers) >= 2
+    for i in range(3 * len(managers)):
+        before = _loads(world)
+        picked = _post_lead(world, "sbA1", f"a{i}")
+        assert before[picked] == min(before.values())
+    after = _loads(world)
+    assert max(after.values()) - min(after.values()) <= 1
 
 
 def test_rotation_skips_inactive_managers_and_falls_back_to_the_owner(world):
@@ -269,25 +274,25 @@ def test_manager_sees_only_assigned_check_ins_while_the_owner_sees_all(world):
 
 
 def test_global_search_returns_only_what_the_caller_can_open(world):
-    t, ids = world["tag"], world["ids"]
+    t = world["tag"]
 
     def groups(key, q):
         data = world["as_"](key).data("/search", params={"q": q, "limit": 20})
         return {g["kind"]: g for g in data["groups"]}
 
     # Check-ins: scoped exactly like the list view.
-    sa, admin_a, owner, rec = groups("sa", "Visitor"), groups("adminA", "Visitor"), groups("sA1", "Visitor"), groups("rA1", "Visitor")
+    sa, admin_a, owner = groups("sa", "Visitor"), groups("adminA", "Visitor"), groups("sA1", "Visitor")
     titles = lambda g: {h["title"] for h in g["check_in"]["hits"]}
     assert "Visitor B1" in titles(sa)
     assert "Visitor B1" not in titles(admin_a) and {"Visitor A1", "Visitor A2"} <= titles(admin_a)
-    assert titles(owner) == {"Visitor A1"} and titles(rec) == {"Visitor A1"}
+    assert titles(owner) == {"Visitor A1"}
     # A manager only finds check-ins assigned to them (the two managers' results never overlap).
     a, b = groups("mgrA1a", "Rotation"), groups("mgrA1b", "Rotation")
     ids_a = {h["id"] for h in a.get("check_in", {"hits": []})["hits"]}
     ids_b = {h["id"] for h in b.get("check_in", {"hits": []})["hits"]}
     assert not (ids_a & ids_b)
     # Which groups exist depends on the role: people and sub-brands need a page to open.
-    assert "person" not in groups("rA1", t) and "sub_brand" not in groups("rA1", t)
+    assert "sub_brand" not in groups("mgrA1a", t)
     assert "person" not in groups("mgrA1a", t)
     assert "brand" not in groups("adminA", t) and "brand" in groups("sa", t)
     # People and sub-brands stay inside the caller's tenancy.

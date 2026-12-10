@@ -1,7 +1,8 @@
 import uuid
 from datetime import datetime
+from decimal import Decimal
 
-from sqlalchemy import DateTime, ForeignKey, Index, LargeBinary, String, func
+from sqlalchemy import ForeignKey, Index, Integer, LargeBinary, Numeric, String
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -28,7 +29,8 @@ class LeadPhoto(Base):
 
 
 class Lead(Base):
-    """Immutable snapshot: brand/assignee are fixed at creation and never follow later changes."""
+    """One enquiry. Brand and sub-brand are fixed at creation; the assignee changes only through an
+    explicit reassignment, never because a sub-brand or user was edited."""
 
     __tablename__ = "leads"
     __table_args__ = (
@@ -51,6 +53,20 @@ class Lead(Base):
     reason: Mapped[str] = mapped_column(String(500), server_default="")
     photo_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("lead_photos.id", ondelete="RESTRICT"))
+    channel: Mapped[str] = mapped_column(String(16), server_default="walk_in")  # walk_in | phone
+    store: Mapped[str | None] = mapped_column(String(80))  # which showroom the visit or enquiry is for
+    location: Mapped[str | None] = mapped_column(String(200))  # the customer's own area
+    lead_source: Mapped[str | None] = mapped_column(String(40))
+    customer_type: Mapped[str | None] = mapped_column(String(16))
+    project_stage: Mapped[str | None] = mapped_column(String(40))
+    product_category: Mapped[str | None] = mapped_column(String(40))
+    # NULL only on leads that predate status tracking.
+    status: Mapped[str | None] = mapped_column(String(16), server_default="new")
+    assignment_method: Mapped[str | None] = mapped_column(String(24))
+    # Per lead, so per sub-brand. Never summed across sub-brands.
+    quotation_value: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    order_value: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    drawing_link: Mapped[str | None] = mapped_column(String(2048))
     brand_id: Mapped[uuid.UUID] = _fk("brands")
     sub_brand_id: Mapped[uuid.UUID] = _fk("sub_brands")
     assigned_user_id: Mapped[uuid.UUID] = _fk("users")
@@ -63,6 +79,22 @@ class Lead(Base):
     sub_brand: Mapped[SubBrand] = relationship(lazy="joined")
     assignee: Mapped[User] = relationship(foreign_keys=[assigned_user_id], lazy="joined")
     creator: Mapped[User | None] = relationship(foreign_keys=[created_by], lazy="joined")
+
+
+class LeadFile(Base):
+    """A project drawing. Bytes live in the database, so uploads are capped; big files use drawing_link."""
+
+    __tablename__ = "lead_files"
+    __table_args__ = (Index("ix_lead_files_lead_id", "lead_id"),)
+
+    id: Mapped[uuid.UUID] = pk()
+    lead_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("leads.id", ondelete="CASCADE"))
+    filename: Mapped[str] = mapped_column(String(200))
+    content_type: Mapped[str] = mapped_column(String(64))
+    size: Mapped[int] = mapped_column(Integer)
+    data: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
+    uploaded_by: Mapped[uuid.UUID] = _fk("users")
+    created_at: Mapped[datetime] = created_col()
 
 
 class IdempotencyKey(Base):

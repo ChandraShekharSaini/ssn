@@ -1,13 +1,13 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ArrowRightLeft, Pencil, Plus, Power } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Badge, BrandMark, Button, Card, Dialog, EmptyState, FilterChips, FilterPopover, Input, PageHeader, PanelField, RowActions, type RowAction, SearchField, Combobox, StatusBadge, Switch, Table, TableSkeleton, Td, Th, useToast, Alert } from "../../components/ui";
 import { LogoBgPicker } from "../../components/LogoBgPicker";
-import { api, ApiError, get } from "../../lib/api";
+import { api, ApiError, get, showPlanLimit } from "../../lib/api";
 import { atLeast } from "../../lib/roles";
 import { initials } from "../../lib/utils";
-import type { AdminSubBrand, Brand, User } from "../../types/api";
+import type { AdminSubBrand, Brand, BrandPlan, User } from "../../types/api";
 import { useAuth } from "../auth/AuthContext";
 
 type Dlg = { kind: "edit"; sb: AdminSubBrand | null } | { kind: "assign"; sb: AdminSubBrand } | null;
@@ -29,9 +29,22 @@ export default function SubBrands() {
   const [draft, setDraft] = useState({ brandId: "", assigneeId: "", status: "" });
   const subs = useQuery({ queryKey: ["sub-brands", "admin"], queryFn: () => get<AdminSubBrand[]>("/sub-brands") });
   const brands = useQuery({ queryKey: ["brands"], queryFn: () => get<Brand[]>("/brands") });
+  // Loaded with the page, so a full plan is reported on the click and not after the form is filled in.
+  const activeBrands = canManage ? brands.data?.filter((b) => b.is_active) ?? [] : [];
+  const planQueries = useQueries({ queries: activeBrands.map((b) => ({ queryKey: ["brands", b.id, "plan"], queryFn: () => get<BrandPlan>(`/brands/${b.id}/plan`), refetchOnMount: "always" as const })) });
+  const plans = new Map(activeBrands.flatMap((b, i) => { const p = planQueries[i]?.data; return p ? [[b.id, p] as const] : []; }));
+  const create = () => {
+    // The API still enforces the limit, so a plan that hasn't loaded just opens the form.
+    if (!activeBrands.length || !activeBrands.every((b) => isFull(plans.get(b.id)))) return setDlg({ kind: "edit", sb: null });
+    const first = plans.get(activeBrands[0].id)!;
+    showPlanLimit({ salesEmail: first.sales_email,
+      message: activeBrands.length === 1
+        ? `${activeBrands[0].name}'s plan allows ${first.limits.sub_brands} sub-brands, and all are in use. Contact our sales team to add more.`
+        : "All of your brands have used every sub-brand in their plans. Contact our sales team to add more." });
+  };
   const toggle = useMutation({
     mutationFn: (s: AdminSubBrand) => api.patch(`/sub-brands/${s.id}/status`, { is_active: !s.is_active }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["sub-brands"] }); toast.success("Sub-brand updated"); },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["sub-brands"] }); qc.invalidateQueries({ queryKey: ["brands"] }); toast.success("Sub-brand updated"); },
     onError: (e: ApiError) => toast.error(e.message),
   });
   const needle = q.trim().toLowerCase();
@@ -57,8 +70,8 @@ export default function SubBrands() {
   return (
     <>
       <PageHeader title="Sub-brands"
-        description={total === undefined ? "Each sub-brand has one owner; new check-ins rotate between its managers." : `${total} ${total === 1 ? "sub-brand" : "sub-brands"}${filtered ? `, ${rows?.length ?? 0} shown` : ""}. Each has one owner; new check-ins rotate between its managers.`}
-        action={canManage ? <Button onClick={() => setDlg({ kind: "edit", sb: null })}><Plus className="size-4" />New sub-brand</Button> : undefined} />
+        description={total === undefined ? "Each sub-brand has one owner; new check-ins go to its least busy manager." : `${total} ${total === 1 ? "sub-brand" : "sub-brands"}${filtered ? `, ${rows?.length ?? 0} shown` : ""}. Each has one owner; new check-ins go to its least busy manager.`}
+        action={canManage ? <Button onClick={create}><Plus className="size-4" />New sub-brand</Button> : undefined} />
 
       <Card className="overflow-hidden">
         <div className="border-b border-line" role="search">
@@ -114,11 +127,13 @@ export default function SubBrands() {
         {rows?.length === 0 && <EmptyState title={filtered ? "No matching sub-brands" : "No sub-brands"} text={filtered ? "Try changing or clearing the filters." : canManage ? "Create one and assign an owner." : "Nothing is assigned to you yet."}
           action={filtered ? <Button variant="outline" onClick={clear}>Clear filters</Button> : undefined} />}
       </Card>
-      {dlg?.kind === "edit" && <EditDialog sb={dlg.sb} brands={brands.data ?? []} onClose={() => setDlg(null)} />}
+      {dlg?.kind === "edit" && <EditDialog sb={dlg.sb} brands={brands.data ?? []} plans={plans} onClose={() => setDlg(null)} />}
       {dlg?.kind === "assign" && <AssignDialog sb={dlg.sb} onClose={() => setDlg(null)} />}
     </>
   );
 }
+
+const isFull = (p?: BrandPlan) => !!p && p.sub_brands_used >= p.limits.sub_brands;
 
 /** Active sub brand admins of one brand: only those can own that brand's sub-brands. */
 function useManagers(brandId: string) {
@@ -128,18 +143,21 @@ function useManagers(brandId: string) {
   });
 }
 
-function EditDialog({ sb, brands, onClose }: { sb: AdminSubBrand | null; brands: Brand[]; onClose(): void }) {
+function EditDialog({ sb, brands, plans, onClose }: { sb: AdminSubBrand | null; brands: Brand[]; plans: Map<string, BrandPlan>; onClose(): void }) {
   const qc = useQueryClient(); const toast = useToast();
   const [name, setName] = useState(sb?.name ?? ""); const [brandId, setBrandId] = useState(sb?.brand.id ?? "");
   const emps = useManagers(brandId);
   const [userId, setUserId] = useState(""); const [err, setErr] = useState("");
+  const [place, setPlace] = useState(""); const [address, setAddress] = useState("");
   const [bg, setBg] = useState(sb?.logo_bg ?? ""); const [logo, setLogo] = useState(sb?.logo_url ?? ""); const [logoErr, setLogoErr] = useState("");
+  const plan = plans.get(brandId);
+  const storesFull = !!plan && plan.stores.length >= plan.limits.stores;
   const save = useMutation({
     mutationFn: async () => {
       if (sb) await api.patch(`/sub-brands/${sb.id}`, { name, logo_url: logo.trim() || null, logo_bg: bg || null });
-      else await api.post("/sub-brands", { name, logo_url: logo.trim() || null, logo_bg: bg || null, brand_id: brandId, assigned_user_id: userId });
+      else await api.post("/sub-brands", { name, logo_url: logo.trim() || null, logo_bg: bg || null, brand_id: brandId, assigned_user_id: userId, location: { name: place, address: address.trim() || null } });
     },
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["sub-brands"] }); toast.success(sb ? "Sub-brand updated" : "Sub-brand created"); onClose(); },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["sub-brands"] }); qc.invalidateQueries({ queryKey: ["brands"] }); toast.success(sb ? "Sub-brand updated" : "Sub-brand created"); onClose(); },
     onError: (e: ApiError) => { setErr(e.fields.name ?? (e.fields.logo_url ? "" : e.message)); setLogoErr(e.fields.logo_url ?? ""); },
   });
   return (
@@ -150,12 +168,15 @@ function EditDialog({ sb, brands, onClose }: { sb: AdminSubBrand | null; brands:
         <LogoBgPicker value={bg} onChange={setBg} />
         {!sb && <>
           <Combobox label="Parent brand" value={brandId} onChange={(v) => { setBrandId(v); setUserId(""); }} placeholder="Select a brand…" required
-            options={brands.filter((b) => b.is_active).map((b) => ({ value: b.id, label: b.name }))} />
-          <Combobox label="Owner (sub brand admin)" value={userId} onChange={setUserId} placeholder={brandId ? "Select a sub brand admin…" : "Choose a brand first"} disabled={!brandId} required hint="Runs this sub-brand. Check-ins rotate between its managers."
+            hint={plan ? `${plan.sub_brands_used} of ${plan.limits.sub_brands} sub-brands used.` : undefined}
+            options={brands.filter((b) => b.is_active).map((b) => { const full = isFull(plans.get(b.id)); return { value: b.id, label: full ? `${b.name} (plan full)` : b.name, disabled: full }; })} />
+          <Combobox label="Owner (sub brand admin)" value={userId} onChange={setUserId} placeholder={brandId ? "Select a sub brand admin…" : "Choose a brand first"} disabled={!brandId} required hint="Runs this sub-brand. Check-ins are shared between its managers by workload."
             options={emps.data?.map((u) => ({ value: u.id, label: u.full_name })) ?? []} />
+          <Input label="Store location" value={place} onChange={(e) => setPlace(e.target.value)} maxLength={80} placeholder="e.g. Jubilee Hills" required hint={storesFull ? `Your plan's stores are all used. Enter one of: ${plan.stores.map((s) => s.name).join(", ")}.` : "The first store. The owner can add more later."} />
+          <Input label="Store address" value={address} onChange={(e) => setAddress(e.target.value)} maxLength={300} hint="Optional." />
         </>}
         {err && <Alert tone="error">{err}</Alert>}
-        <div className="flex justify-end gap-2 pt-2"><Button type="button" variant="outline" disabled={save.isPending} onClick={onClose}>Cancel</Button><Button type="submit" loading={save.isPending} disabled={!name.trim() || (!sb && (!brandId || !userId))}>Save</Button></div>
+        <div className="flex justify-end gap-2 pt-2"><Button type="button" variant="outline" disabled={save.isPending} onClick={onClose}>Cancel</Button><Button type="submit" loading={save.isPending} disabled={!name.trim() || (!sb && (!brandId || !userId || !place.trim()))}>Save</Button></div>
       </form>
     </Dialog>
   );

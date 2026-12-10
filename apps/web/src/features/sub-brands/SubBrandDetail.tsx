@@ -9,6 +9,7 @@ import { fmtDateTime, initials } from "../../lib/utils";
 import type { AdminSubBrand, Lead, Page, User } from "../../types/api";
 import { useAuth } from "../auth/AuthContext";
 import { AssignDialog } from "./SubBrands";
+import { LocationsCard } from "./LocationsCard";
 import { useState } from "react";
 
 /** One sub-brand in full: edit its details, see who works on it and its latest check-ins. */
@@ -83,6 +84,8 @@ export default function SubBrandDetail() {
             </div>)} />
 
         <div className="space-y-(--page-gap)">
+          <LocationsCard sb={sb} />
+
           <Card>
             <CardHeader title="Team" description="Owner and people on this sub-brand" />
             <ul className="divide-y divide-line">

@@ -17,12 +17,13 @@ from app.modules.users.models import User
 
 ROLE_LABEL = {
     "super_admin": "Super admin", "admin": "Brand admin", "sub_brand_admin": "Sub-brand admin",
-    "manager": "Manager", "receptionist": "Receptionist",
+    "manager": "Manager", "receptionist": "Receptionist",  # still named in old log entries
 }
 FIELD_LABEL = {
     "name": "name", "full_name": "name", "email": "email address", "description": "description", "logo_url": "logo",
     "logo_bg": "logo background", "brand_id": "brand", "brand_ids": "brands", "sub_brand_id": "sub-brand",
-    "sub_brand_ids": "sub-brands", "password": "password", "is_active": "status",
+    "sub_brand_ids": "sub-brands", "password": "password", "is_active": "status", "phone": "phone number",
+    "reason": "reason", "lead_source": "lead source", "status": "status", "store": "store",
 }
 # code -> (label shown as the badge, tone)
 LABELS: dict[str, tuple[str, str]] = {
@@ -36,6 +37,7 @@ LABELS: dict[str, tuple[str, str]] = {
     "brand.create": ("Brand created", "success"),
     "brand.update": ("Brand updated", "info"),
     "brand.activate": ("Brand activated", "success"),
+    "brand.limits": ("Plan limits changed", "info"),
     "brand.deactivate": ("Brand deactivated", "danger"),
     "sub_brand.create": ("Sub-brand created", "success"),
     "sub_brand.update": ("Sub-brand updated", "info"),
@@ -43,6 +45,10 @@ LABELS: dict[str, tuple[str, str]] = {
     "sub_brand.deactivate": ("Sub-brand deactivated", "danger"),
     "sub_brand.assign": ("Owner changed", "info"),
     "lead.create": ("Visitor checked in", "success"),
+    "lead.update": ("Check-in updated", "info"),
+    "lead.assign": ("Check-in reassigned", "info"),
+    "lead.file_add": ("Drawing added", "success"),
+    "lead.file_remove": ("Drawing removed", "danger"),
 }
 ENTITY_LABEL = {"user": "User", "brand": "Brand", "sub_brand": "Sub-brand", "lead": "Check-in"}
 
@@ -127,6 +133,9 @@ def describe(action: str, entity_type: str, entity_id: uuid.UUID | None, actor_i
             text = f"Updated the brand {t}" + (f": {changed}" if changed else "")
         case "brand.activate" | "brand.deactivate":
             text = f"{'Deactivated' if action.endswith('.deactivate') else 'Reactivated'} the brand {t}"
+        case "brand.limits":
+            text = (f"Set the plan of {t} to {meta.get('sub_brands')} sub-brands, {meta.get('stores')} stores "
+                    f"and {meta.get('people_per_store')} managers per store")
         case "sub_brand.create":
             owner = names.of("user", meta.get("assigned_user_id"))
             text = f"Created the sub-brand {t}" + (f", owned by {owner}" if owner else "")
@@ -140,6 +149,15 @@ def describe(action: str, entity_type: str, entity_id: uuid.UUID | None, actor_i
         case "lead.create":
             sb = names.of("sub_brand", meta.get("sub_brand_id"))
             text = f"Checked a visitor in to {sb}" if sb else "Checked a visitor in"
+        case "lead.update":
+            text = "Updated a check-in" + (f": {changed}" if changed else "")
+        case "lead.assign":
+            old, new = names.of("user", meta.get("from_user_id")), names.of("user", meta.get("to_user_id"))
+            text = "Reassigned a check-in" + (f" from {old}" if old else "") + (f" to {new}" if new else "")
+        case "lead.file_add":
+            text = "Added a drawing to a check-in"
+        case "lead.file_remove":
+            text = "Removed a drawing from a check-in"
         case _:
             text = label
     return {"label": label, "tone": tone, "description": text,

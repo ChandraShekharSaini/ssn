@@ -19,8 +19,8 @@ type NavItem = { to: string; label: string; icon: LucideIcon; min: Role; /** Vis
 // `min` = lowest role that sees the entry; higher roles see it too. Empty groups are hidden.
 const GROUPS: { id: string; label: string; items: NavItem[] }[] = [
   { id: "workspace", label: "Workspace", items: [
-    { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard, min: "receptionist" },
-    { to: "/check-ins", label: "Check-ins", icon: ClipboardList, min: "receptionist" },
+    { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard, min: "manager" },
+    { to: "/check-ins", label: "Check-ins", icon: ClipboardList, min: "manager" },
   ] },
   { id: "manage", label: "Manage", items: [
     { to: "/brands", label: "Brands", icon: Building2, min: "super_admin" },
@@ -33,7 +33,7 @@ const GROUPS: { id: string; label: string; items: NavItem[] }[] = [
     { to: "/audit", label: "Audit logs", icon: ScrollText, min: "admin" },
   ] },
   { id: "help", label: "Help", items: [
-    { to: "/guide", label: "Guide", icon: BookOpen, min: "receptionist" },
+    { to: "/guide", label: "Guide", icon: BookOpen, min: "manager" },
   ] },
 ];
 
@@ -130,17 +130,14 @@ export function AppLayout() {
       </NavLink>
     );
     const fourth = byPath("/team") ?? { to: "/profile", label: "Profile", icon: UserCircle };
-    const canCreate = user?.role !== "manager";
     return (
       <nav aria-label="Quick navigation" className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
-        <div className={cn("mx-auto grid max-w-lg items-end px-2 pt-1", canCreate ? "grid-cols-5" : "grid-cols-4")}>
+        <div className="mx-auto grid max-w-lg grid-cols-5 items-end px-2 pt-1">
           {tab(byPath("/dashboard"))}
           {tab(byPath("/check-ins"))}
-          {canCreate && (
-            <Link to="/check-in" aria-label="New check-in" className="flex flex-col items-center gap-1 pb-1 text-xs font-medium text-muted-foreground">
-              <span className="-mt-5 grid size-14 place-items-center rounded-full bg-brand text-white shadow-lg ring-4 ring-card transition-transform active:scale-95"><Plus className="size-6" strokeWidth={2.5} aria-hidden /></span>New
-            </Link>
-          )}
+          <Link to="/check-ins/new" aria-label="New check-in" className="flex flex-col items-center gap-1 pb-1 text-xs font-medium text-muted-foreground">
+            <span className="-mt-5 grid size-14 place-items-center rounded-full bg-brand text-white shadow-lg ring-4 ring-card transition-transform active:scale-95"><Plus className="size-6" strokeWidth={2.5} aria-hidden /></span>New
+          </Link>
           {tab(fourth)}
           <button type="button" onClick={() => setOpen(true)} aria-label="Open menu" className="flex min-h-14 flex-col items-center justify-center gap-1 text-xs font-medium text-muted-foreground">
             <span className="grid h-8 w-14 place-items-center"><Menu className="size-5" aria-hidden /></span>More
@@ -179,12 +176,10 @@ export function AppLayout() {
             <PanelLeftOpen className="size-5" aria-hidden />
           </button>
         )}
-        {user?.role !== "sub_brand_admin" && user?.role !== "manager" && (
-          <Link to="/check-in" data-tour="new-checkin" title={rail ? "New check-in" : undefined} aria-label="New check-in"
-            className={cn("btn btn-primary", rail ? "btn-icon mx-auto flex" : "w-full")}>
-            {rail ? <Plus className="size-5" aria-hidden /> : "New check-in"}
-          </Link>
-        )}
+        <Link to="/check-ins/new" data-tour="new-checkin" title={rail ? "New check-in" : undefined} aria-label="New check-in"
+          className={cn("btn btn-primary", rail ? "btn-icon mx-auto flex" : "w-full")}>
+          {rail ? <Plus className="size-5" aria-hidden /> : "New check-in"}
+        </Link>
         {groups.map((g) => {
           const isClosed = !rail && closed.includes(g.id);
           return (

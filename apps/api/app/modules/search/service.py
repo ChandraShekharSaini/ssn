@@ -17,7 +17,7 @@ from app.modules.users.models import Role, User
 
 ROLE_LABEL = {
     Role.super_admin: "Super admin", Role.admin: "Admin", Role.sub_brand_admin: "Sub brand admin",
-    Role.manager: "Manager", Role.receptionist: "Receptionist",
+    Role.manager: "Manager",
 }
 
 

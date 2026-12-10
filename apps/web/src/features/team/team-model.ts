@@ -10,7 +10,7 @@ export interface TNode {
 const byRole = (a: User, b: User) => ROLE_RANK[b.role] - ROLE_RANK[a.role] || a.full_name.localeCompare(b.full_name);
 const person = (u: User): TNode => ({ id: `u:${u.id}`, kind: "user", label: u.full_name, hint: u.email, inactive: !u.is_active, user: u, children: [] });
 
-/** Platform > brand > (admins, sub-brand > (sub brand admin, managers, receptionists)). */
+/** Platform > brand > (admins, sub-brand > (sub brand admin, managers)). */
 export function buildTree(users: User[], brands: Brand[], subs: AdminSubBrand[]): TNode[] {
   const roots: TNode[] = [];
   const supers = users.filter((u) => u.role === "super_admin").sort(byRole);
@@ -21,7 +21,7 @@ export function buildTree(users: User[], brands: Brand[], subs: AdminSubBrand[])
     const brandSubs = subs.filter((s) => s.brand.id === b.id).sort((x, y) => x.name.localeCompare(y.name));
     const subNodes: TNode[] = brandSubs.map((s) => {
       const owners = users.filter((u) => u.role === "sub_brand_admin" && s.assignee.id === u.id);
-      const staff = users.filter((u) => (u.role === "manager" || u.role === "receptionist") && u.sub_brand_id === s.id);
+      const staff = users.filter((u) => u.role === "manager" && u.sub_brand_id === s.id);
       return { id: `s:${s.id}`, kind: "sub", label: s.name, hint: s.is_active ? undefined : "Inactive", inactive: !s.is_active, sub: s,
         children: [...owners.sort(byRole), ...staff.sort(byRole)].map(person) };
     });

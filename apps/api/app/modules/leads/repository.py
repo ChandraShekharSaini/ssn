@@ -21,14 +21,22 @@ class LeadFilters:
     date_to: datetime | None = None
     newest_first: bool = True
     repeat: bool | None = None  # True = repeat visitors only, False = first visits only
+    status: str | None = None
+    channel: str | None = None
+    lead_source: str | None = None
+    customer_type: str | None = None
+    project_stage: str | None = None
+    product_category: str | None = None
+    store: str | None = None
 
 
 def earlier_visits(lead) -> Select:
-    """Earlier check-ins by the same person (same phone or email) at the same sub-brand as `lead`."""
+    """Earlier visits by the same person (same phone or email) at the same sub-brand as `lead`.
+    Phone enquiries are not visits."""
     prev = aliased(Lead)
     return select(prev.id, prev.created_at).where(
         prev.sub_brand_id == lead.sub_brand_id, prev.created_at < lead.created_at, prev.id != lead.id,
-        or_(prev.phone == lead.phone, prev.email == lead.email))
+        prev.channel == "walk_in", lead.channel == "walk_in", or_(prev.phone == lead.phone, prev.email == lead.email))
 
 
 def repeat_info(db: Session, leads: list[Lead]) -> dict[uuid.UUID, tuple[int, datetime | None]]:
@@ -40,6 +48,7 @@ def repeat_info(db: Session, leads: list[Lead]) -> dict[uuid.UUID, tuple[int, da
     rows = db.execute(
         select(cur.id, func.count(prev.id), func.max(prev.created_at)).select_from(cur)
         .join(prev, and_(prev.sub_brand_id == cur.sub_brand_id, prev.created_at < cur.created_at, prev.id != cur.id,
+                         prev.channel == "walk_in", cur.channel == "walk_in",
                          or_(prev.phone == cur.phone, prev.email == cur.email)), isouter=True)
         .where(cur.id.in_([lead.id for lead in leads])).group_by(cur.id))
     return {i: (n, last) for i, n, last in rows}
@@ -49,7 +58,7 @@ def scope_conditions(user: User) -> list:
     """Authorization lives here so listing, detail, export and dashboard can never diverge.
 
     super_admin: everything. admin: their brands. sub brand admin: the sub-brands they own.
-    manager: only the check-ins assigned to them. receptionist: their sub-brand.
+    manager: only the check-ins assigned to them.
     (Public-form leads have no creator, so scope is by sub-brand.)
     """
     conditions = sub_brand_scope(user, Lead.sub_brand_id, Lead.brand_id)
@@ -73,6 +82,9 @@ def _apply(q: Select[tuple[Lead]], f: LeadFilters) -> Select[tuple[Lead]]:
     for col, val in (
         (Lead.brand_id, f.brand_id), (Lead.sub_brand_id, f.sub_brand_id),
         (Lead.assigned_user_id, f.assigned_user_id), (Lead.created_by, f.created_by),
+        (Lead.status, f.status), (Lead.channel, f.channel), (Lead.lead_source, f.lead_source),
+        (Lead.customer_type, f.customer_type), (Lead.project_stage, f.project_stage),
+        (Lead.product_category, f.product_category), (Lead.store, f.store),
     ):
         if val:
             q = q.where(col == val)

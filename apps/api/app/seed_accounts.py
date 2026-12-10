@@ -10,6 +10,8 @@ import os
 from app.core.security import hash_password
 from app.modules.users.models import User
 
+STORES = ("Hyderabad", "Bangalore")
+
 PASSWORD = os.environ.get("SEED_PASSWORD") or "Demo@1234"
 SUPER_ADMIN_PASSWORD = os.environ.get("SUPER_ADMIN_PASSWORD") or "Admin@1234"
 # Only used to satisfy UserCreate validation; immediately replaced by set_password().
@@ -20,9 +22,8 @@ BRAND = ("SSA India", "SSA India: premium aluminium windows, doors and security 
 BRAND_ADMIN = ("SSA India Admin", "admin@ssaind.com")
 
 # Per sub-brand: one sub brand admin (owns the sub-brand, required by the schema), a few managers
-# (check-ins are assigned to them in rotation) and receptionists (desk staff who log walk-ins).
-MANAGERS_PER_SUB_BRAND = 2
-RECEPTIONISTS_PER_SUB_BRAND = 4
+# (sales managers, who are given the leads).
+MANAGERS_PER_SUB_BRAND = 4  # two in each store
 
 _SUB_BRANDS = [
     ("Moon & Baker", "Engineered Elegance: premium aluminium windows and doors", "moonandbaker.com"),
@@ -41,12 +42,10 @@ def _team(prefix: str, label: str, count: int, domain: str, name: str) -> list[t
     return [(f"{name} {label} {i}", f"{prefix}{i}@{domain}") for i in range(1, count + 1)]
 
 
-# (sub-brand name, description, sub brand admin email, managers, receptionists),
-# where managers and receptionists are lists of (full name, email).
+# (sub-brand name, description, sub brand admin email, managers), where managers are (full name, email).
 SUB_BRANDS = [
     (name, desc, f"admin@{domain}",
-     _team("manager", "Manager", MANAGERS_PER_SUB_BRAND, domain, name),
-     _team("user", "Receptionist", RECEPTIONISTS_PER_SUB_BRAND, domain, name))
+     _team("manager", "Manager", MANAGERS_PER_SUB_BRAND, domain, name))
     for name, desc, domain in _SUB_BRANDS
 ]
 

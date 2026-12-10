@@ -18,11 +18,12 @@ class UserOut(BaseModel):
     email: str
     role: Role
     is_active: bool
-    # Placement in the hierarchy: brand_ids for admins, brand_id for managers/receptionists,
-    # sub_brand_id for receptionists.
+    # Placement in the hierarchy: brand_ids for admins, brand_id for sub brand admins and
+    # managers, sub_brand_id for managers.
     brand_ids: list[uuid.UUID] = []
     brand_id: uuid.UUID | None = None
     sub_brand_id: uuid.UUID | None = None
+    store: str | None = None
 
 
 class SessionOut(BaseModel):

@@ -1,4 +1,5 @@
 import uuid
+from contextlib import nullcontext
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -8,6 +9,7 @@ from app.core.access import brand_scope, sub_brand_scope, user_scope
 from app.core.exceptions import BusinessRuleError, ConflictError, NotFoundError, PermissionDeniedError
 from app.core.security import hash_password
 from app.modules.audit import service as audit
+from app.modules.brands import limits
 from app.modules.brands.models import Brand
 from app.modules.sub_brands.models import SubBrand
 from app.modules.users.models import Role, User
@@ -55,6 +57,16 @@ def _sub_brand(db: Session, actor: User, sub_brand_id: uuid.UUID) -> SubBrand:
     return sb
 
 
+def _check_store(db: Session, sub_brand_id: uuid.UUID, store: str) -> None:
+    if not db.get(SubBrand, sub_brand_id).has_store(store):
+        raise BusinessRuleError("Choose one of this sub-brand's store locations")
+
+
+def _seat(db: Session, role: Role, brand_id: uuid.UUID | None):
+    """Managers take a place in a store, so changes to them are checked against the brand's plan."""
+    return limits.enforce(db, brand_id) if role == Role.manager else nullcontext()
+
+
 def _admin_brands(db: Session, actor: User, brand_ids: list[uuid.UUID]) -> list[Brand]:
     ids = set(brand_ids)
     if not ids:
@@ -77,8 +89,8 @@ def _placement(db: Session, actor: User, role: Role, brand_ids: list[uuid.UUID] 
         if brand_id is None:
             raise BusinessRuleError("A sub brand admin must belong to a brand")
         return {"brand_id": _brand(db, actor, brand_id).id}
-    if sub_brand_id is None:  # manager / receptionist work in exactly one sub-brand
-        raise BusinessRuleError(f"A {role.value} must be assigned to a sub-brand")
+    if sub_brand_id is None:  # managers work in exactly one sub-brand
+        raise BusinessRuleError("A manager must be assigned to a sub-brand")
     sb = _sub_brand(db, actor, sub_brand_id)
     return {"sub_brand_id": sb.id, "brand_id": sb.brand_id}
 
@@ -88,12 +100,18 @@ def create(db: Session, actor: User, data: UserCreate) -> User:
     if actor.role != Role.super_admin and not actor.role.outranks(data.role):
         raise PermissionDeniedError(f"You cannot create a {data.role.value.replace('_', ' ')}")
     place = _placement(db, actor, data.role, data.brand_ids, data.brand_id, data.sub_brand_id)
+    if data.role == Role.manager:
+        if data.store is None:
+            raise BusinessRuleError("Choose the manager's store")
+        _check_store(db, place["sub_brand_id"], data.store)
+        place["store"] = data.store
     user = User(
         full_name=data.full_name, email=data.email.strip().lower(),
         password_hash=hash_password(data.password), role=data.role, **place,
     )
-    db.add(user)
     try:
+        with _seat(db, user.role, user.brand_id):
+            db.add(user)
         db.flush()
     except IntegrityError:
         db.rollback()
@@ -111,6 +129,8 @@ def update(db: Session, actor: User, user_id: uuid.UUID, data: UserUpdate) -> Us
         audit.record(db, actor.id, "user.password_reset", "user", user.id)
     if "email" in changes:
         changes["email"] = changes["email"].strip().lower()
+    if "store" in changes and (user.role != Role.manager or changes["store"] is None):
+        del changes["store"]  # only managers have a store, and it can be moved but not removed
 
     placement = {k: changes.pop(k) for k in ("brand_ids", "brand_id", "sub_brand_id") if k in changes}
     if placement:
@@ -124,14 +144,20 @@ def update(db: Session, actor: User, user_id: uuid.UUID, data: UserUpdate) -> Us
                     select(SubBrand.id).where(SubBrand.assigned_user_id == user.id).limit(1)):
                 raise BusinessRuleError("Reassign this sub brand admin's sub-brands before moving them to another brand")
             changes["brand_id"] = _brand(db, actor, placement["brand_id"]).id
-        elif user.role in (Role.manager, Role.receptionist) and "sub_brand_id" in placement:
+        elif user.role == Role.manager and "sub_brand_id" in placement:
             sb = _sub_brand(db, actor, placement["sub_brand_id"])
             changes.update(sub_brand_id=sb.id, brand_id=sb.brand_id)
 
-    for k, v in changes.items():
-        setattr(user, k, v)
-    audit.record(db, actor.id, "user.update", "user", user.id, fields=sorted(changes))
+    store = changes.get("store", user.store)
+    sub_brand_id = changes.get("sub_brand_id", user.sub_brand_id)
+    if user.role == Role.manager and store and (store, sub_brand_id) != (user.store, user.sub_brand_id):
+        _check_store(db, sub_brand_id, store)
+
     try:
+        with _seat(db, user.role, changes.get("brand_id", user.brand_id)):
+            for k, v in changes.items():
+                setattr(user, k, v)
+        audit.record(db, actor.id, "user.update", "user", user.id, fields=sorted(changes))
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -156,7 +182,8 @@ def set_status(db: Session, actor: User, user_id: uuid.UUID, is_active: bool) ->
                 "Reassign this sub brand admin's active sub-brands before deactivating",
                 details={"sub_brands": blocking},
             )
-    user.is_active = is_active
+    with _seat(db, user.role, user.brand_id):
+        user.is_active = is_active
     audit.record(db, actor.id, "user.activate" if is_active else "user.deactivate", "user", user.id)
     db.commit()
     return user

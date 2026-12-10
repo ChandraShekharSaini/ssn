@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.modules.users.schemas import StatusUpdate
 
-__all__ = ["BrandCreate", "BrandUpdate", "BrandOut", "StatusUpdate"]
+__all__ = ["BrandCreate", "BrandUpdate", "BrandOut", "BrandLimits", "BrandPlan", "StatusUpdate"]
 
 
 def _clean(v: str) -> str:
@@ -89,3 +89,21 @@ class BrandOut(BaseModel):
     logo_bg: str | None = None
     is_active: bool
     admins: list[BrandAdminOut]
+
+
+class BrandLimits(BaseModel):
+    sub_brands: int = Field(ge=1, le=1000)
+    stores: int = Field(ge=1, le=1000)
+    people_per_store: int = Field(ge=1, le=1000)
+
+
+class StoreUsage(BaseModel):
+    name: str
+    people: int
+
+
+class BrandPlan(BaseModel):
+    limits: BrandLimits
+    sub_brands_used: int
+    stores: list[StoreUsage]
+    sales_email: str | None

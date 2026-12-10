@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 
 
-from sqlalchemy import Boolean, Index, String, Text, func, true
+from sqlalchemy import Boolean, Index, Integer, String, Text, func, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.common.models import created_col, pk, updated_col
@@ -21,6 +21,10 @@ class Brand(Base):
     # Backdrop colour behind the logo (#rrggbb), for logos that need one, e.g. a white logo; null = white.
     logo_bg: Mapped[str | None] = mapped_column(String(7))
     is_active: Mapped[bool] = mapped_column(Boolean, server_default=true())
+    # The plan (see limits.py). Only a super admin changes these.
+    max_sub_brands: Mapped[int] = mapped_column(Integer, server_default="2")
+    max_stores: Mapped[int] = mapped_column(Integer, server_default="2")
+    max_people_per_store: Mapped[int] = mapped_column(Integer, server_default="5")
     created_at: Mapped[datetime] = created_col()
     updated_at: Mapped[datetime] = updated_col()
 

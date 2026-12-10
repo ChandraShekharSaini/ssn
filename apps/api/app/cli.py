@@ -20,7 +20,7 @@ from app.modules.leads.schemas import LeadCreate
 from app.modules.notifications.models import Notification
 from app.modules.sub_brands import service as sub_brands
 from app.modules.sub_brands.models import SubBrand
-from app.modules.sub_brands.schemas import SubBrandCreate
+from app.modules.sub_brands.schemas import LocationIn, SubBrandCreate
 from app.modules.users import service as users
 from app.modules.users.models import Role, User
 from app.modules.users.schemas import UserCreate
@@ -30,7 +30,7 @@ from app.seed_accounts import (
     PASSWORD,
     PLACEHOLDER_PASSWORD,
     SUB_BRAND_LOGOS,
-    SUB_BRANDS,
+    STORES, SUB_BRANDS,
     SUPER_ADMIN,
     SUPER_ADMIN_PASSWORD,
     set_password,
@@ -134,21 +134,18 @@ REPEAT_VISITORS = {
 }
 
 
-def seed_repeat_visitors(db, sub_ids: dict[str, object], receptionists: dict[str, list[User]] | None = None,
-                         days: int = 30) -> dict[str, int]:
+def seed_repeat_visitors(db, sub_ids: dict[str, object], days: int = 30) -> dict[str, int]:
     """The same person (same phone and email) checking in to the same sub-brand on several days, plus the
     awkward cases: the same phone with a new email, the same email with a new phone, and two visits on one
     day hours apart. Duplicate protection is off here because every row is created "now" and back-dated."""
     tz = ZoneInfo(get_settings().app_timezone)
     now_local = datetime.now(tz)
-    receptionists = receptionists or {}
     made: dict[str, int] = {}
     for name, visitors in REPEAT_VISITORS.items():
         sub_id = sub_ids.get(name)
         if sub_id is None:
             continue
         slug = name.lower().replace(" ", "-")
-        desk = list(receptionists.get(name, []))
         rng = random.Random(f"repeat:{name}:{days}")
         n = 0
         for v, (person, visits) in enumerate(visitors):
@@ -165,9 +162,8 @@ def seed_repeat_visitors(db, sub_ids: dict[str, object], receptionists: dict[str
                     this_phone = _valid_phone(rng)
                 if v == 3 and k > 0:                # same person, name typed differently
                     this_name = f"{person.split()[0]} {person.split()[1][0]}."
-                actor = desk[(v + k) % len(desk)] if desk and rng.random() < 0.5 else None
                 lead, created = leads.create_checkin(
-                    db, actor,
+                    db, None,
                     LeadCreate(full_name=this_name, email=this_email, phone=this_phone,
                                reason=rng.choice(REASONS.get(name, GENERIC_REASONS)), sub_brand_id=sub_id),
                     f"seed-demo-repeat-{slug}-{v:02d}-{k}", dedupe=False, notify=False)[:2]
@@ -196,17 +192,14 @@ def seed_repeat_visitors(db, sub_ids: dict[str, object], receptionists: dict[str
 def seed_demo_leads(
     db,
     sub_ids: dict[str, object],
-    receptionists: dict[str, list[User]] | None = None,
     days: int = 30,
     counts: dict[str, int] | None = None,
 ) -> dict[str, int]:
     """Random check-ins per sub-brand over the last `days` days (independent RNG streams,
-    idempotent keys). About 2 in 3 are logged by one of the sub-brand's receptionists, the rest
-    are public walk-ins. Returns how many new check-ins were created per sub-brand."""
+    idempotent keys), all as public walk-ins. Returns how many new check-ins were created per sub-brand."""
     tz = ZoneInfo(get_settings().app_timezone)
     now_local = datetime.now(tz)
     counts = counts or DEMO_LEAD_COUNTS
-    receptionists = receptionists or {}
     # A gentle ramp towards today (0.6x to 1.6x) so the "this week" tiles light up without making
     # older weeks look empty; weekends are quieter.
     day_weights = [(0.6 + (days - d) / days) * (0.35 if (now_local - timedelta(days=d)).weekday() >= 5 else 1.0)
@@ -218,10 +211,6 @@ def seed_demo_leads(
         if sub_id is None:
             continue
         slug = name.lower().replace(" ", "-")
-        desk = list(receptionists.get(name, []))
-        rng_desk = random.Random(f"desk:{name}:{days}")
-        rng_desk.shuffle(desk)
-        logged = 0
         # Separate stream per sub-brand, so payloads stay stable even if the set of brands changes.
         rng = random.Random(f"seed:{name}:{days}")
         made = 0
@@ -232,13 +221,8 @@ def seed_demo_leads(
             reason = rng.choice(REASONS.get(name, GENERIC_REASONS))
             day = rng.choices(range(days), weights=day_weights)[0]
             when = _business_moment(rng, now_local, day)
-            # About 2 in 3 are logged at the desk, shared evenly between the receptionists.
-            actor = None
-            if desk and rng.random() < 0.67:
-                actor = desk[logged % len(desk)]
-                logged += 1
             lead, created = leads.create(
-                db, actor,
+                db, None,
                 LeadCreate(full_name=person, email=email, phone=phone, reason=reason, sub_brand_id=sub_id),
                 f"seed-demo-{slug}-{i:04d}", notify=False,
             )
@@ -247,7 +231,7 @@ def seed_demo_leads(
                 db.commit()
                 made += 1
         created_by_sub[name] = made
-    for name, n in seed_repeat_visitors(db, sub_ids, receptionists, days).items():
+    for name, n in seed_repeat_visitors(db, sub_ids, days).items():
         created_by_sub[name] = created_by_sub.get(name, 0) + n
     return created_by_sub
 
@@ -289,19 +273,23 @@ def seed() -> None:
 
         brand_admin = ensure(*BRAND_ADMIN, Role.admin, super_admin, brand_ids=[brand.id])
 
-        for sb_name, description, owner_email, managers, receptionists in SUB_BRANDS:
+        for sb_name, description, owner_email, managers in SUB_BRANDS:
             owner = ensure(f"{sb_name} Admin", owner_email, Role.sub_brand_admin, brand_admin, brand_id=brand.id)
             sb = db.scalar(select(SubBrand).where(SubBrand.brand_id == brand.id, SubBrand.name == sb_name))
             if sb is None:
                 sb = sub_brands.create(db, brand_admin, SubBrandCreate(
-                    brand_id=brand.id, name=sb_name, description=description, assigned_user_id=owner.id))
+                    brand_id=brand.id, name=sb_name, description=description, assigned_user_id=owner.id,
+                    location={"name": STORES[0]}))
             elif not sb.description:
                 sb.description = description
                 db.commit()
-            for rc_name, rc_email in managers:
-                ensure(rc_name, rc_email, Role.manager, owner, sub_brand_id=sb.id)
-            for rc_name, rc_email in receptionists:
-                ensure(rc_name, rc_email, Role.receptionist, owner, sub_brand_id=sb.id)
+            for name in STORES:
+                if not any(x.name == name for x in sb.locations):
+                    sub_brands.add_location(db, brand_admin, sb.id, LocationIn(name=name))
+            for i, (rc_name, rc_email) in enumerate(managers):
+                store = STORES[i % len(STORES)]
+                ensure(rc_name, rc_email, Role.manager, owner, sub_brand_id=sb.id, store=store).store = store
+            db.commit()
 
         ids = {sb.name: sb.id for sb in db.scalars(select(SubBrand).where(SubBrand.brand_id == brand.id)).unique()}
         purged = _purge_seed_leads(db, ids)
@@ -311,8 +299,7 @@ def seed() -> None:
                 full_name=name, email=email, phone=phone, reason=reason, sub_brand_id=ids[sb_name]),
                 f"seed-lead-{i:04d}", notify=False)
 
-        seed_demo_leads(db, ids, {
-            name: [by_email[e] for _, e in recs] for name, _d, _a, _m, recs in SUB_BRANDS})
+        seed_demo_leads(db, ids)
 
         named = {name: 0 for name in DEMO_LEAD_COUNTS}
         for *_rest, sb_name, _reason in SEED_LEADS:

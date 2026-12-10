@@ -1,29 +1,60 @@
-export type Role = "super_admin" | "admin" | "sub_brand_admin" | "manager" | "receptionist";
-/** Placement: brand_ids for admins, brand_id for sub brand admins, sub_brand_id for managers/receptionists. */
+export type Role = "super_admin" | "admin" | "sub_brand_admin" | "manager";
+/** Placement: brand_ids for admins, brand_id for sub brand admins, sub_brand_id for managers. */
 export interface User {
   id: string; full_name: string; email: string; role: Role; is_active: boolean;
   brand_ids: string[]; brand_id: string | null; sub_brand_id: string | null;
+  /** Managers only. */
+  store: Store | null;
 }
+/** The name of one of a sub-brand's store locations. */
+export type Store = string;
+export interface PublicLocation { name: string; address: string | null }
+export interface StoreLocation extends PublicLocation { id: string; is_active: boolean }
 export interface Session { user: User; csrf_token: string }
 export interface Ref { id: string; name: string }
 export interface Person { id: string; full_name: string }
 /** Public (anonymous) view of a sub-brand. */
-export interface SubBrand { id: string; name: string; logo_url?: string | null; logo_bg?: string | null; brand: Ref }
+export interface SubBrand { id: string; name: string; logo_url?: string | null; logo_bg?: string | null; brand: Ref; locations: PublicLocation[] }
 /** Admin view, includes assignment and counts. */
 export interface AdminSubBrand {
   id: string; name: string; description: string | null; logo_url: string | null; logo_bg: string | null; is_active: boolean;
-  brand: Ref; brand_is_active: boolean; assignee: Person & { is_active: boolean };
+  brand: Ref; brand_is_active: boolean; assignee: Person & { is_active: boolean }; locations: StoreLocation[];
   lead_count: number; usable: boolean;
 }
 export interface Brand { id: string; name: string; description: string | null; logo_url: string | null; logo_bg: string | null; is_active: boolean; admins: (Person & { is_active: boolean })[] }
+export interface PlanLimits { sub_brands: number; stores: number; people_per_store: number }
+export interface BrandPlan { limits: PlanLimits; sub_brands_used: number; stores: { name: string; people: number }[]; sales_email: string | null }
 export interface Lead {
   id: string; full_name: string; email: string; phone: string; reason: string; has_photo: boolean; brand: Ref; sub_brand: Ref;
   assigned_manager: Person; registered_by: Person | null; created_at: string;
-  /** Earlier check-ins by the same person (same phone or email) at the same sub-brand. */
+  channel: Channel; store: Store | null; location: string | null; lead_source: string | null; customer_type: CustomerType | null;
+  project_stage: string | null; product_category: string | null;
+  /** null only on leads from before status tracking. */
+  status: LeadStatus | null;
+  assignment_method: "previous" | "load" | "manual" | "previous_unavailable" | null;
+  /** Decimal strings. Per lead; never added up across sub-brands. */
+  quotation_value: string | null; order_value: string | null; drawing_link: string | null;
+  /** Earlier visits by the same person (same phone or email) at the same sub-brand. */
   repeat_count?: number; last_visit_at?: string | null;
-  /** The same visit was submitted twice, so no new check-in was made. */
-  already_checked_in?: boolean;
 }
+export type Channel = "walk_in" | "phone";
+export type CustomerType = "new" | "existing";
+export type LeadStatus = "new" | "in_progress" | "won" | "lost";
+/** What creating a check-in returns: no contact details, status or values. */
+export interface CreatedLead {
+  id: string; full_name: string; reason: string; has_photo: boolean; brand: Ref; sub_brand: Ref; store: Store | null; assigned_manager: Person;
+  repeat_count: number;
+  /** The same visit was submitted twice, so no new check-in was made. */
+  already_checked_in: boolean;
+  /** The signed-in user can open this lead. */
+  can_open: boolean;
+}
+export interface AssignmentPreview {
+  suggested: StorePerson | null; method: string; previous: StorePerson | null; previous_unavailable: boolean; existing_customer: boolean;
+}
+export interface StorePerson extends Person { store: Store | null }
+export interface ManagerOption extends StorePerson { active_leads: number }
+export interface LeadFile { id: string; filename: string; content_type: string; size: number; created_at: string }
 export interface Page<T> { items: T[]; total: number; page: number; page_size: number }
 export interface AssigneePreview { sub_brand: Ref; brand: Ref; assigned_manager: Person }
 export interface CountBy { id: string; name: string; group: string | null; count: number }

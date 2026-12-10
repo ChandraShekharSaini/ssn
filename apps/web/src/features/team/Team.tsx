@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Badge, Button, Card, Checkbox, Dialog, EmptyState, Field, Input, PageHeader, Combobox, RowActions, StatusBadge, Switch, Table, TableSkeleton, Td, Th, useToast, Alert, Loader } from "../../components/ui";
 import { api, ApiError, get } from "../../lib/api";
+import { storeNames, toOptions } from "../../lib/lead-options";
 import { ROLE_LABEL, ROLES, atLeast, creatableRoles } from "../../lib/roles";
 import { cn, initials } from "../../lib/utils";
 import type { AdminSubBrand, Brand, Role, User } from "../../types/api";
@@ -11,11 +12,10 @@ import { useAuth } from "../auth/AuthContext";
 import { TeamChart } from "./TeamChart";
 
 const DESCRIPTION: Record<Role, string> = {
-  super_admin: "Everyone on the platform: admins run brands, sub brand admins own sub-brands, managers take check-ins, receptionists staff the desk.",
-  admin: "You, and the sub brand admins, managers and receptionists of the brands you run.",
-  sub_brand_admin: "You, and the managers and receptionists of the sub-brands you own.",
+  super_admin: "Everyone on the platform: admins run brands, sub brand admins own sub-brands, managers (sales) take the leads.",
+  admin: "You, and the sub brand admins and managers of the brands you run.",
+  sub_brand_admin: "You, and the managers of the sub-brands you own.",
   manager: "Managers don't manage the team.",
-  receptionist: "",
 };
 
 export default function Team() {
@@ -62,7 +62,7 @@ export default function Team() {
       );
     }
     const sb = subs.data?.find((s) => s.id === u.sub_brand_id);
-    return sb ? <div><p className="text-xs text-muted-foreground">{sb.brand.name}</p><Badge tone="success">{sb.name}</Badge></div> : <span className="text-muted-foreground">No sub-brand</span>;
+    return sb ? <div><p className="text-xs text-muted-foreground">{sb.brand.name} · {u.store ? `${u.store} store` : <span className="font-semibold text-danger">No store set</span>}</p><Badge tone="success">{sb.name}</Badge></div> : <span className="text-muted-foreground">No sub-brand</span>;
   };
 
   return (
@@ -99,7 +99,7 @@ export default function Team() {
                   <Td><div className="flex items-center gap-3">
                     <span className="grid size-9 place-items-center rounded-full bg-tint font-display text-xs font-bold text-deep">{initials(u.full_name)}</span>
                     <div><p className="font-medium">{u.full_name}</p><p className="text-xs text-muted-foreground">{u.email}</p></div></div></Td>
-                  <Td><Badge tone={u.role === "receptionist" || u.role === "manager" ? "neutral" : "info"}>{ROLE_LABEL[u.role]}</Badge></Td>
+                  <Td><Badge tone={u.role === "manager" ? "neutral" : "info"}>{ROLE_LABEL[u.role]}</Badge></Td>
                   <Td>{placement(u)}</Td>
                   <Td><div className="flex items-center gap-3"><Switch checked={u.is_active} label={`${u.is_active ? "Deactivate" : "Activate"} ${u.full_name}`} onChange={() => toggle.mutate(u)} disabled={toggle.isPending || u.id === me?.id} loading={toggle.isPending && toggle.variables?.id === u.id} /><StatusBadge active={u.is_active} /></div></Td>
                   <Td className="w-16 text-right"><RowActions label={`Actions for ${u.full_name}`} items={[
@@ -127,7 +127,7 @@ export default function Team() {
   );
 }
 
-type Form = { full_name: string; email: string; role: Role; password: string; brand_ids: string[]; brand_id: string; sub_brand_id: string };
+type Form = { full_name: string; email: string; role: Role; password: string; brand_ids: string[]; brand_id: string; sub_brand_id: string; store: string };
 
 function UserDialog({ me, target, brands, subBrands, onClose }: { me: User; target: User | "new"; brands: Brand[]; subBrands: AdminSubBrand[]; onClose(): void }) {
   const qc = useQueryClient(); const toast = useToast();
@@ -137,22 +137,22 @@ function UserDialog({ me, target, brands, subBrands, onClose }: { me: User; targ
   const [f, setF] = useState<Form>({
     full_name: u?.full_name ?? "", email: u?.email ?? "", password: "",
     role: u?.role ?? allowed[allowed.length - 1],
-    brand_ids: u?.brand_ids ?? [], sub_brand_id: u?.sub_brand_id ?? "",
+    brand_ids: u?.brand_ids ?? [], sub_brand_id: u?.sub_brand_id ?? "", store: u?.store ?? "",
     // A single brand is the only sensible choice, so don't make people pick it.
     brand_id: u?.brand_id ?? (activeBrands.length === 1 ? activeBrands[0].id : ""),
   });
   const [errs, setErrs] = useState<Record<string, string>>({});
   const set = (k: "full_name" | "email" | "password") => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
 
-  const needsBrands = f.role === "admin", needsBrand = f.role === "sub_brand_admin", needsSub = f.role === "manager" || f.role === "receptionist";
-  const placementOk = needsBrands ? f.brand_ids.length > 0 : needsBrand ? !!f.brand_id : needsSub ? !!f.sub_brand_id : true;
+  const needsBrands = f.role === "admin", needsBrand = f.role === "sub_brand_admin", needsSub = f.role === "manager";
+  const placementOk = needsBrands ? f.brand_ids.length > 0 : needsBrand ? !!f.brand_id : needsSub ? !!f.sub_brand_id && !!f.store : true;
   const toggleBrand = (id: string) => setF({ ...f, brand_ids: f.brand_ids.includes(id) ? f.brand_ids.filter((x) => x !== id) : [...f.brand_ids, id] });
   // Editing yourself never touches placement (the API rejects it), so leave those fields out.
   const editsSelf = u?.id === me.id;
 
   const save = useMutation({
     mutationFn: async () => {
-      const placement = editsSelf ? {} : needsBrands ? { brand_ids: f.brand_ids } : needsBrand ? { brand_id: f.brand_id } : needsSub ? { sub_brand_id: f.sub_brand_id } : {};
+      const placement = editsSelf ? {} : needsBrands ? { brand_ids: f.brand_ids } : needsBrand ? { brand_id: f.brand_id } : needsSub ? { sub_brand_id: f.sub_brand_id, store: f.store } : {};
       const common: Record<string, unknown> = { full_name: f.full_name, email: f.email, password: f.password || undefined, ...placement };
       if (u) await api.patch(`/users/${u.id}`, common);
       else await api.post("/users", { ...common, role: f.role });
@@ -189,9 +189,14 @@ function UserDialog({ me, target, brands, subBrands, onClose }: { me: User; targ
             options={activeBrands.map((b) => ({ value: b.id, label: b.name }))} />
         )}
         {!editsSelf && needsSub && (
-          <Combobox label="Sub-brand" value={f.sub_brand_id} onChange={(v) => setF({ ...f, sub_brand_id: v })} placeholder="Select a sub-brand…" required error={errs.sub_brand_id}
-            hint="Managers see check-ins assigned to them; receptionists see the whole sub-brand."
+          <Combobox label="Sub-brand" value={f.sub_brand_id} onChange={(v) => setF({ ...f, sub_brand_id: v, store: "" })} placeholder="Select a sub-brand…" required error={errs.sub_brand_id}
+            hint="Managers see the check-ins assigned to them and receive new ones for this sub-brand."
             options={subBrands.filter((s) => s.is_active || s.id === u?.sub_brand_id).map((s) => ({ value: s.id, label: `${s.brand.name} · ${s.name}` }))} />
+        )}
+        {!editsSelf && needsSub && (
+          <Combobox label="Store" value={f.store} onChange={(v) => setF({ ...f, store: v })} placeholder="Select a store…" required error={errs.store}
+            hint="They are given this store's walk-ins." disabled={!f.sub_brand_id}
+            options={toOptions(storeNames(subBrands.filter((s) => s.id === f.sub_brand_id)))} />
         )}
 
         <Input label={u ? "New password" : "Password"} type="password" autoComplete="new-password" value={f.password} onChange={set("password")} required={!u} minLength={10}

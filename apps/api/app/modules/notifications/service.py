@@ -1,8 +1,8 @@
 """Check-in notifications.
 
 Who is told when a visitor checks in: the manager the check-in was assigned to, the sub-brand's owner
-(sub brand admin) and the admins of the brand. Receptionists and the person who registered the visitor
-are never notified of their own action. Every recipient gets an in-app notification (the bell); devices
+(sub brand admin) and the admins of the brand. The person who registered the visitor
+is never notified of their own action. Every recipient gets an in-app notification (the bell); devices
 that opted in to web push also get a push. Push is best effort: a failure never fails the check-in.
 """
 import json
@@ -52,16 +52,32 @@ def notify_check_in(db: Session, lead: Lead, repeat_count: int = 0) -> int:
     if not who:
         return 0
     manager = lead.assignee.full_name
+    place = f"{sb.name}, {lead.store}" if lead.store else sb.name
     rows: list[Notification] = []
     for uid, why in who.items():
         again = f" (visit {repeat_count + 1})" if repeat_count else ""
-        if why == "assignee":
+        if lead.channel == "phone":
+            title = f"Phone enquiry from {lead.full_name}" if why == "assignee" else f"Phone enquiry at {place}"
+            body = f"{lead.full_name} for {manager}: {lead.reason}"
+        elif why == "assignee":
             title = f"{lead.full_name} is back to see you{again}" if repeat_count else f"{lead.full_name} is here to see you"
             body = f"{sb.name}: {lead.reason}"
         else:
-            title = f"Returning visitor at {sb.name}{again}" if repeat_count else f"New check-in at {sb.name}"
+            title = f"Returning visitor at {place}{again}" if repeat_count else f"New check-in at {place}"
             body = f"{lead.full_name} for {manager}: {lead.reason}"
+        if lead.assignment_method == "previous_unavailable" and why != "assignee":
+            title = f"Choose a manager: returning customer at {place}"
         rows.append(Notification(user_id=uid, kind="check_in", title=title[:200], body=body[:500], url="/check-ins", lead_id=lead.id))
+    return _deliver(db, rows)
+
+
+def notify_reassigned(db: Session, lead: Lead) -> int:
+    title = f"{lead.full_name} was assigned to you"
+    return _deliver(db, [Notification(user_id=lead.assigned_user_id, kind="check_in", title=title[:200],
+                                      body=f"{lead.sub_brand.name}: {lead.reason}"[:500], url="/check-ins", lead_id=lead.id)])
+
+
+def _deliver(db: Session, rows: list[Notification]) -> int:
     db.add_all(rows)
     db.commit()
     if push_enabled():

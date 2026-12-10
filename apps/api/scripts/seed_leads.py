@@ -1,7 +1,7 @@
 """One-off: add demo check-in leads to each of the 4 sub-brands created by wipe_and_rebuild.py.
 
 Reuses the name/phone/reason generators and business-hours timestamp logic from app.cli,
-but assigns each sub-brand's own two receptionists instead of one shared one.
+for the sub-brands as they exist in the database.
 """
 import os
 import random
@@ -18,7 +18,6 @@ from app.modules.leads import service as leads
 from app.modules.leads.models import Lead
 from app.modules.leads.schemas import LeadCreate
 from app.modules.sub_brands.models import SubBrand
-from app.modules.users.models import Role, User
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -41,9 +40,6 @@ def main() -> None:
             if sb is None:
                 print(f"  skip: sub-brand {sb_name!r} not found")
                 continue
-            receptionists = list(db.scalars(
-                select(User).where(User.sub_brand_id == sb.id, User.role == Role.receptionist)))
-
             slug = sb_name.lower().replace(" ", "-")
             rng = random.Random(f"demo-leads:{sb_name}")
             created_here = 0
@@ -54,10 +50,8 @@ def main() -> None:
                 reason = rng.choice(REASONS.get(sb_name, GENERIC_REASONS))
                 day = rng.choices(range(30), weights=day_weights)[0]
                 when = _business_moment(rng, now_local, day)
-                # ~1 in 3 attributed to one of this sub-brand's own receptionists.
-                actor = rng.choice(receptionists) if receptionists and rng.random() < 0.33 else None
                 lead, created = leads.create(
-                    db, actor,
+                    db, None,
                     LeadCreate(full_name=person, email=email, phone=phone, reason=reason, sub_brand_id=sb.id),
                     f"demo-{slug}-{i:04d}", notify=False,
                 )

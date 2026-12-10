@@ -10,17 +10,18 @@ const post = vi.fn();
 vi.mock("../auth/AuthContext", () => ({ useAuth: () => ({ user: null }) }));
 vi.mock("../../lib/api", () => ({
   api: { post: (...a: unknown[]) => post(...a) },
+  apiUrl: (p: string) => p,
   ApiError: class extends Error {},
   get: vi.fn(async (url: string) => {
-    if (url === "/public/sub-brands") return [{ id: "sb1", name: "Moon & Baker", brand: { id: "b1", name: "SSA India" } }];
+    if (url === "/public/sub-brands") return [{ id: "sb1", name: "Moon & Baker", brand: { id: "b1", name: "SSA India" }, locations: [{ name: "Hyderabad", address: null }, { name: "Bangalore", address: null }] }];
     return { sub_brand: { id: "sb1", name: "Moon & Baker" }, brand: { id: "b1", name: "SSA India" }, assigned_manager: { id: "u1", full_name: "Rahul Sharma" } };
   }),
 }));
 
 const lead = {
-  id: "0b7e73d2-6e39-41fc-ad55-e5fe1ffa2593", full_name: "Rahul Patel", email: "r@example.com", phone: "+919876543210", reason: "Project discussion", has_photo: false,
+  id: "0b7e73d2-6e39-41fc-ad55-e5fe1ffa2593", full_name: "Rahul Patel", reason: "Project discussion", has_photo: false, repeat_count: 0, already_checked_in: false, can_open: false,
   brand: { id: "b1", name: "SSA India" }, sub_brand: { id: "sb1", name: "Moon & Baker" },
-  assigned_manager: { id: "u1", full_name: "Rahul Sharma" }, registered_by: null, created_at: "2026-11-23T07:30:00Z",
+  assigned_manager: { id: "u1", full_name: "Rahul Sharma" },
 };
 
 function setup() {
@@ -50,8 +51,15 @@ describe("NewLead (public reception form)", () => {
     await user.type(screen.getByLabelText("Full name"), "Rahul Patel");
     await user.type(screen.getByLabelText("Email address"), "r@example.com");
     await user.type(screen.getByLabelText("Phone number"), "9876543210");
+    await user.click(screen.getByRole("combobox", { name: "Why are you visiting?" }));
+    await user.click(await screen.findByRole("option", { name: "Other" }));
     await user.type(screen.getByLabelText("Reason for visit"), "Project discussion");
     await user.click(await screen.findByRole("radio", { name: /Moon & Baker/ }));
+    await user.click(screen.getByRole("radio", { name: "Bangalore" }));
+    await user.type(screen.getByLabelText("Location"), "Surat");
+    await user.click(screen.getByRole("combobox", { name: "How did you hear about us?" }));
+    await user.click(await screen.findByRole("option", { name: "Referral" }));
+    await user.click(screen.getByRole("radio", { name: "New customer" }));
     expect(await screen.findByText(/A manager from Moon & Baker will meet you/)).toBeInTheDocument(); // read-only preview (no fixed manager: check-ins rotate)
 
     await user.click(screen.getByRole("button", { name: "Check in" }));
@@ -60,7 +68,7 @@ describe("NewLead (public reception form)", () => {
 
     const [url, body, cfg] = post.mock.calls[0];
     expect(url).toBe("/leads");
-    expect(Object.keys(body).sort()).toEqual(["email", "full_name", "phone", "reason", "sub_brand_id"]); // no assignee/brand sent
+    expect(Object.keys(body).sort()).toEqual(["customer_type", "email", "full_name", "lead_source", "location", "phone", "reason", "store", "sub_brand_id"]); // blanks, channel and assignee are not sent
     expect(cfg.headers["Idempotency-Key"]).toMatch(/^[0-9a-f-]{36}$/);
 
     await user.click(screen.getByRole("button", { name: /check in another visitor/i }));
