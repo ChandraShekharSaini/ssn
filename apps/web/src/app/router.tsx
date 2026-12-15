@@ -57,6 +57,7 @@ const routes: RouteObject[] = [
       { path: "/dashboard", ...page(() => import("../features/dashboard/Dashboard")) },
       { path: "/check-ins", ...page(() => import("../features/leads/LeadHistory")) },
       { path: "/check-ins/new", ...page(() => import("../features/leads/StaffNewLead")) },
+      { path: "/events", ...page(() => import("../features/events/Events")) },
       { path: "/leads", element: <Navigate to="/check-ins" replace /> },
       { path: "/brands", ...page(() => import("../features/brands/Brands"), "super_admin") },
       { path: "/brands/:id", ...page(() => import("../features/brands/BrandDetail"), "super_admin") },

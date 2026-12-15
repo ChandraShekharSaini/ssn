@@ -25,7 +25,7 @@ export interface Brand { id: string; name: string; description: string | null; l
 export interface PlanLimits { sub_brands: number; stores: number; people_per_store: number }
 export interface BrandPlan { limits: PlanLimits; sub_brands_used: number; stores: { name: string; people: number }[]; sales_email: string | null }
 export interface Lead {
-  id: string; full_name: string; email: string; phone: string; reason: string; has_photo: boolean; brand: Ref; sub_brand: Ref;
+  id: string; full_name: string; email: string | null; phone: string; /** Further numbers for the same customer. */ extra_phones: string[]; reason: string; has_photo: boolean; brand: Ref; sub_brand: Ref;
   assigned_manager: Person; registered_by: Person | null; created_at: string;
   channel: Channel; store: Store | null; location: string | null; lead_source: string | null; customer_type: CustomerType | null;
   project_stage: string | null; product_category: string | null;
@@ -34,10 +34,29 @@ export interface Lead {
   assignment_method: "previous" | "load" | "manual" | "previous_unavailable" | null;
   /** Decimal strings. Per lead; never added up across sub-brands. */
   quotation_value: string | null; order_value: string | null; drawing_link: string | null;
+  /** Customer requirements, preferred site visit dates, special instructions. */
+  notes: string | null; event: Ref | null;
+  /** The team member who most recently attended the customer. */
+  attended_by: Person | null;
   /** Earlier visits by the same person (same phone or email) at the same sub-brand. */
   repeat_count?: number; last_visit_at?: string | null;
 }
-export type Channel = "walk_in" | "phone";
+export type Channel = "walk_in" | "phone" | "import";
+export interface Visit { id: string; attended_by: Person; recorded_by: Person; note: string | null; visited_at: string }
+export interface EventSummary {
+  id: string; name: string; venue: string | null; starts_on: string | null; ends_on: string | null; is_active: boolean;
+  brand: Ref; sub_brand: Ref; lead_count: number; won_count: number; created_at: string;
+}
+export interface Bucket { key: string; name: string; count: number }
+export interface EventDetail extends EventSummary {
+  by_status: Bucket[]; by_source: Bucket[]; by_manager: Bucket[]; daily: { date: string; count: number }[];
+  /** Decimal strings. One sub-brand, so these can be added up. */
+  quotation_total: string; order_total: string;
+}
+export interface ImportResult {
+  dry_run: boolean; total: number; created: number; skipped: number; failed: number;
+  problems: { row: number; name: string; outcome: "created" | "skipped" | "error"; message: string | null }[];
+}
 export type CustomerType = "new" | "existing";
 export type LeadStatus = "new" | "in_progress" | "won" | "lost";
 /** What creating a check-in returns: no contact details, status or values. */

@@ -5,7 +5,7 @@ export const LEAD_SOURCES = ["Referral", "Website", "Social media", "Advertiseme
 export const PROJECT_STAGES = ["Planning", "Construction", "Renovation", "Ready to install"];
 export const PRODUCT_CATEGORIES = ["Windows", "Doors", "Security doors", "Other"];
 export const CUSTOMER_TYPE_LABEL: Record<CustomerType, string> = { new: "New customer", existing: "Existing customer" };
-export const CHANNEL_LABEL: Record<Channel, string> = { walk_in: "Walk-in", phone: "Phone enquiry" };
+export const CHANNEL_LABEL: Record<Channel, string> = { walk_in: "Walk-in", phone: "Phone enquiry", import: "Imported" };
 export const STATUS_LABEL: Record<LeadStatus, string> = { new: "New", in_progress: "In progress", won: "Won", lost: "Lost" };
 
 /** The store names open at any of these sub-brands, once each. */

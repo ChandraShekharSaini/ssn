@@ -9,11 +9,12 @@ import { Alert, Button, Card, Combobox, Input, Segmented, Textarea } from "../..
 import { api, ApiError, get } from "../../lib/api";
 import { cn } from "../../lib/utils";
 import { CHANNEL_LABEL, labelOptions, managerOptions, storeNames, toOptions } from "../../lib/lead-options";
-import type { AdminSubBrand, AssignmentPreview, CreatedLead, ManagerOption, SubBrand } from "../../types/api";
+import type { AdminSubBrand, AssignmentPreview, CreatedLead, EventSummary, ManagerOption, SubBrand } from "../../types/api";
 import { useAuth } from "../auth/AuthContext";
 import { AUTO, FIELD_LABEL, empty, schema, toBody, type Form } from "./checkin-schema";
 import { Done, type Created } from "./Confirmation";
 import { EnquiryBasics, ProjectExtras } from "./EnquiryFields";
+import { ExtraPhones } from "./ExtraPhones";
 import { FileDrop, FileRow, MAX_FILES, uploadDrawing } from "./FileDrop";
 import { SubBrandPicker } from "./SubBrandPicker";
 
@@ -57,7 +58,8 @@ export default function NewLead({ staff = false }: { staff?: boolean }) {
   const [params] = useSearchParams();
   const wanted = params.get("store")?.toLowerCase();
   const store0 = (staff && !wanted ? user?.store : null) ?? "";
-  const blank = { ...empty, store: store0 };
+  // A stand or campaign can print a QR code that opens the page as ?event=<id>.
+  const blank = { ...empty, store: store0, event_id: staff ? "" : params.get("event") ?? "" };
 
   const form = useForm<Form>({ resolver: zodResolver(schema), defaultValues: blank, shouldFocusError: false });
   const { register, handleSubmit, control, watch, reset, setError, setValue, getValues, formState: { errors } } = form;
@@ -94,6 +96,13 @@ export default function NewLead({ staff = false }: { staff?: boolean }) {
     queryKey: ["managers", subBrandId], enabled: staff && !!subBrandId,
     queryFn: () => get<ManagerOption[]>(`/sub-brands/${subBrandId}/managers`),
   });
+  const events = useQuery({
+    queryKey: ["events", "open", subBrandId], enabled: staff && !!subBrandId,
+    queryFn: () => get<EventSummary[]>("/events", { sub_brand_id: subBrandId, is_active: true }),
+  });
+  // Both belong to one sub-brand, so choosing another one clears them.
+  const eventDefault = blank.event_id;
+  useEffect(() => { setValue("event_id", eventDefault); setValue("attended_by_id", ""); }, [subBrandId, eventDefault, setValue]);
   // Wait for typing to stop before asking who this customer dealt with before.
   const [lookup, setLookup] = useState({ phone: "", email: "" });
   useEffect(() => { const t = setTimeout(() => setLookup({ phone, email }), 500); return () => clearTimeout(t); }, [phone, email]);
@@ -159,13 +168,13 @@ export default function NewLead({ staff = false }: { staff?: boolean }) {
 
   const nameField = <Input icon={User} label="Full name" placeholder="e.g. Rahul Patel" autoComplete="name" error={errors.full_name?.message} {...register("full_name")} />;
   const phoneField = <Input icon={Phone} label="Phone number" type="tel" inputMode="tel" placeholder="+91 98765 43210" autoComplete="tel" error={errors.phone?.message} {...register("phone")} />;
-  const emailField = <Input icon={Mail} label="Email address" type="email" inputMode="email" placeholder="name@example.com" autoComplete="email" error={errors.email?.message} {...register("email")} />;
+  const emailField = <Input icon={Mail} label="Email address (optional)" type="email" inputMode="email" placeholder="name@example.com" autoComplete="email" error={errors.email?.message} {...register("email")} />;
   const previous = preview.data?.previous;
   const customer = (
     <Group title={staff ? "Customer" : "Your details"}>
       {staff
-        ? <><div className="grid items-start gap-4 sm:grid-cols-2">{phoneField}{nameField}</div>{emailField}</>
-        : <>{nameField}<div className="grid items-start gap-4 sm:grid-cols-2">{phoneField}{emailField}</div></>}
+        ? <><div className="grid items-start gap-4 sm:grid-cols-2">{phoneField}{nameField}</div><ExtraPhones />{emailField}</>
+        : <>{nameField}<div className="grid items-start gap-4 sm:grid-cols-2">{phoneField}{emailField}</div><ExtraPhones /></>}
       {staff && previous && !mustChoose && <p className="flex items-center gap-2 text-sm text-muted-foreground" aria-live="polite"><UserRound className="size-4 shrink-0 text-brand" aria-hidden />Returning customer, previously with {previous.full_name}{previous.store ? ` (${previous.store} store)` : ""}.</p>}
     </Group>
   );
@@ -185,6 +194,12 @@ export default function NewLead({ staff = false }: { staff?: boolean }) {
             ? <Segmented label={label} value={field.value} onChange={field.onChange} options={toOptions(storeList)} error={errors.store?.message} />
             : <Combobox label={label} placeholder="Choose a sub-brand first" value="" onChange={field.onChange} options={[]} disabled error={errors.store?.message} />;
       }} />
+      {staff && !!events.data?.length && (
+        <Controller control={control} name="event_id" render={({ field }) => (
+          <Combobox label="Event (optional)" hint="Pick the exhibition or campaign this lead came from." value={field.value} onChange={field.onChange} allLabel="Not from an event"
+            options={events.data.map((e) => ({ value: e.id, label: e.name }))} />
+        )} />
+      )}
       {!phoneEnquiry && <Combobox label={staff ? "Why are they visiting?" : "Why are you visiting?"} placeholder="Choose a reason" value={purpose} onChange={pickPurpose}
         options={toOptions([...REASONS, OTHER])} error={purpose === OTHER ? undefined : errors.reason?.message} />}
       {(phoneEnquiry || purpose === OTHER) && <Textarea label={phoneEnquiry ? "Enquiry notes" : "Reason for visit"} placeholder={phoneEnquiry ? "What did they ask about?" : "Tell us in a few words"} maxLength={500} rows={2}
@@ -195,6 +210,9 @@ export default function NewLead({ staff = false }: { staff?: boolean }) {
   const project = (
     <Group title={staff ? "Project" : "About your project"}>
       <EnquiryBasics visitor={!staff} />
+      <Textarea label={staff ? "Requirements and notes (optional)" : "Anything we should know? (optional)"} maxLength={2000} rows={3}
+        placeholder={staff ? "Customer requirements, preferred site visit date, special instructions" : "What you need, and when you would like a site visit"}
+        error={errors.notes?.message} {...register("notes")} />
       <div>
         <button type="button" aria-expanded={showExtras} aria-controls="project-extras" onClick={() => setExtrasOpen((o) => !o)}
           className="flex min-h-11 w-full items-center justify-between gap-3 text-left text-sm font-semibold">
@@ -249,6 +267,11 @@ export default function NewLead({ staff = false }: { staff?: boolean }) {
                       ...(mustChoose ? [] : [{ value: AUTO, label: preview.data?.suggested ? `Automatic: ${preview.data.suggested.full_name}` : "Automatic (fewest active leads)" }]),
                       ...managerOptions(managers.data ?? [], store),
                     ]} />
+                )} />
+                <Controller control={control} name="attended_by_id" render={({ field }) => (
+                  <Combobox label="Attended by (optional)" hint="The team member dealing with the customer right now." value={field.value} onChange={field.onChange}
+                    allLabel="Not recorded yet" loading={managers.isLoading}
+                    options={(managers.data ?? []).map((m) => ({ value: m.id, label: m.full_name, group: m.store ? `${m.store} store` : "No store set" }))} />
                 )} />
               </Group>
             )}
