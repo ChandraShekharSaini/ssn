@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Building2, CalendarClock, Check, ChevronDown, ChevronUp, ClipboardList, Copy, Hammer, IndianRupee, Layers, Link2, Mail, MapPin, Megaphone, Package, Pencil, Phone, Repeat, Store, UserCheck, UserRound, type LucideIcon } from "lucide-react";
+import { Building2, CalendarClock, CalendarDays, Check, ChevronDown, ChevronUp, ClipboardList, Copy, Hammer, IndianRupee, Layers, Link2, Mail, MapPin, Megaphone, NotebookPen, Package, Pencil, Phone, Repeat, Store, UserCheck, UserRound, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Controller, FormProvider, useForm } from "react-hook-form";
 import { z } from "zod";
@@ -8,9 +8,11 @@ import { Alert, Badge, Button, Combobox, Input, Segmented, Sheet, Textarea, useT
 import { api, ApiError, apiUrl, get } from "../../lib/api";
 import { CUSTOMER_TYPE_LABEL, STATUS_LABEL, storeNames, labelOptions, managerOptions, toOptions } from "../../lib/lead-options";
 import { cn, fmtDateTime, initials } from "../../lib/utils";
-import type { AdminSubBrand, Lead, LeadFile, ManagerOption, Page } from "../../types/api";
+import type { AdminSubBrand, EventSummary, Lead, LeadFile, ManagerOption, Page } from "../../types/api";
 import { useAuth } from "../auth/AuthContext";
 import { EnquiryFields, enquiryShape } from "./EnquiryFields";
+import { ExtraPhones, extraPhonesShape } from "./ExtraPhones";
+import { LeadVisits } from "./LeadVisits";
 import { FileDrop, FileRow, MAX_FILES, uploadDrawing } from "./FileDrop";
 
 /** Check-in details in a right-hand side panel, with previous/next to step through the current page. */
@@ -50,7 +52,7 @@ export function LeadSheet({ lead, items, onSelect, onClose }:
       footer={l && (
         <div className="flex flex-wrap items-center gap-2">
           <a href={`tel:${l.phone}`} className="btn btn-primary flex-1"><Phone className="size-4" />Call</a>
-          <a href={`mailto:${l.email}`} className="btn btn-secondary flex-1"><Mail className="size-4" />Email</a>
+          {l.email && <a href={`mailto:${l.email}`} className="btn btn-secondary flex-1"><Mail className="size-4" />Email</a>}
           <button type="button" disabled={i <= 0} onClick={() => step(-1)} aria-label="Previous check-in" className="btn btn-secondary size-11 min-h-0 p-0"><ChevronUp className="size-4" /></button>
           <button type="button" disabled={i < 0 || i >= items.length - 1} onClick={() => step(1)} aria-label="Next check-in" className="btn btn-secondary size-11 min-h-0 p-0"><ChevronDown className="size-4" /></button>
         </div>
@@ -76,13 +78,19 @@ export function LeadSheet({ lead, items, onSelect, onClose }:
           <Manage key={`manage-${l.id}`} lead={l} onChanged={onSelect} onGone={onClose} onEdit={() => setEditing(true)} />
 
           <Section title="Contact">
-            <D k="Email" icon={Mail}><a className="link break-all" href={`mailto:${l.email}`}>{l.email}</a></D>
+            <D k="Email" icon={Mail}>{l.email ? <a className="link break-all" href={`mailto:${l.email}`}>{l.email}</a> : NONE}</D>
             <D k="Phone" icon={Phone}><a className="link tabular-nums" href={`tel:${l.phone}`}>{l.phone}</a></D>
+            {l.extra_phones.map((p, i) => <D key={p} k={`Phone ${i + 2}`} icon={Phone}><a className="link tabular-nums" href={`tel:${p}`}>{p}</a></D>)}
           </Section>
 
           <Section title={l.channel === "phone" ? "Phone enquiry" : "Visit"}>
             <div className="px-4 py-3"><p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{l.channel === "phone" ? "Enquiry notes" : "Reason for visit"}</p>
               <p className={cn("mt-1 text-sm", !l.reason && "text-muted-foreground")}>{l.reason || "No reason given."}</p></div>
+          </Section>
+
+          <Section title="Notes">
+            <div className="flex gap-3 px-4 py-3"><NotebookPen className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+              <p className={cn("min-w-0 text-sm break-words whitespace-pre-wrap", !l.notes && "text-muted-foreground")}>{l.notes || "No notes. Add requirements, a preferred site visit date or special instructions with Edit details."}</p></div>
           </Section>
 
           <Section title="Enquiry">
@@ -101,11 +109,15 @@ export function LeadSheet({ lead, items, onSelect, onClose }:
 
           <Drawings key={`files-${l.id}`} leadId={l.id} />
 
+          <LeadVisits key={`visits-${l.id}`} lead={l} onChanged={onSelect} />
+
           <Section title="Routing">
             <D k="Brand" icon={Building2}>{l.brand.name}</D>
             <D k="Sub-brand" icon={Layers}>{l.sub_brand.name}</D>
             <D k="Store" icon={Store}>{l.store ?? NONE}</D>
+            <D k="Event" icon={CalendarDays}>{l.event?.name ?? NONE}</D>
             <D k="Assigned to" icon={UserCheck}>{l.assigned_manager.full_name}</D>
+            <D k="Attended by" icon={UserCheck}>{l.attended_by?.full_name ?? NONE}</D>
             <D k="Registered by" icon={ClipboardList}>{l.registered_by?.full_name ?? <Badge>Public form</Badge>}</D>
           </Section>
         </div>
@@ -210,8 +222,11 @@ function Manage({ lead, onChanged, onGone, onEdit }: { lead: Lead; onChanged(l: 
 const amount = z.string().trim().regex(/^(\d{1,10}(\.\d{1,2})?)?$/, "Enter an amount, like 125000 or 125000.50");
 const editSchema = z.object({
   full_name: z.string().trim().min(2, "Enter the customer's full name").max(200),
-  email: z.string().trim().email("Enter a valid email address"),
+  email: z.string().trim().refine((v) => !v || z.email().safeParse(v).success, "Enter a valid email address"),
   phone: z.string().trim().min(7, "Enter a valid phone number").max(32),
+  extra_phones: extraPhonesShape,
+  notes: z.string().trim().max(2000, "Keep it under 2000 characters"),
+  event_id: z.string(),
   // Very old check-ins have no reason; that must not block editing the rest.
   reason: z.string().trim().max(500).refine((v) => !v || v.length >= 3, "Add a little more detail"),
   quotation_value: amount, order_value: amount,
@@ -221,17 +236,22 @@ const editSchema = z.object({
 type Edit = z.infer<typeof editSchema>;
 
 function EditLead({ lead, onSaved, onCancel }: { lead: Lead; onSaved(l: Lead): void; onCancel(): void }) {
-  const initial = Object.fromEntries(Object.keys(editSchema.shape).map((k) => [k, lead[k as keyof Edit] ?? ""])) as Edit;
+  const initial = { ...Object.fromEntries(Object.keys(editSchema.shape).map((k) => [k, (lead as unknown as Record<string, unknown>)[k] ?? ""])), event_id: lead.event?.id ?? "" } as Edit;
   const form = useForm<Edit>({ resolver: zodResolver(editSchema), defaultValues: initial });
   const { register, handleSubmit, formState: { errors, dirtyFields } } = form;
   const save = useLeadChange(onSaved);
   const subBrands = useQuery({ queryKey: ["sub-brands", "filter"], queryFn: () => get<AdminSubBrand[]>("/sub-brands") });
+  const events = useQuery({ queryKey: ["events", "open", lead.sub_brand.id], queryFn: () => get<EventSummary[]>("/events", { sub_brand_id: lead.sub_brand.id, is_active: true }) });
+  // The lead's own event stays selectable after it closes.
+  const eventOptions = [...(lead.event && !events.data?.some((e) => e.id === lead.event?.id) ? [{ value: lead.event.id, label: lead.event.name }] : []),
+    ...(events.data ?? []).map((e) => ({ value: e.id, label: e.name }))];
   const open = storeNames(subBrands.data?.filter((s) => s.id === lead.sub_brand.id) ?? []);
   // A store switched off since the visit stays listed on its own check-ins.
   const stores = lead.store && !open.includes(lead.store) ? [lead.store, ...open] : open;
-  // Only what changed is sent; clearing an optional field sends null.
+  // Only what changed is sent; clearing an optional field sends null (the list of numbers is sent whole, without blanks).
   const submit = (v: Edit) => {
-    const body = Object.fromEntries(Object.keys(dirtyFields).map((k) => [k, v[k as keyof Edit] === "" ? null : v[k as keyof Edit]]));
+    const value = (k: keyof Edit) => (k === "extra_phones" ? v.extra_phones.map((p) => p.trim()).filter(Boolean) : v[k] === "" ? null : v[k]);
+    const body = Object.fromEntries(Object.keys(dirtyFields).map((k) => [k, value(k as keyof Edit)]));
     if (Object.keys(body).length) save.mutate({ url: `/leads/${lead.id}`, body });
     else onCancel();
   };
@@ -240,10 +260,16 @@ function EditLead({ lead, onSaved, onCancel }: { lead: Lead; onSaved(l: Lead): v
       <form onSubmit={handleSubmit(submit)} noValidate className="flex flex-col gap-4">
         <Input label="Full name" error={errors.full_name?.message} {...register("full_name")} />
         <Input label="Phone number" type="tel" error={errors.phone?.message} {...register("phone")} />
-        <Input label="Email address" type="email" error={errors.email?.message} {...register("email")} />
+        <ExtraPhones />
+        <Input label="Email address (optional)" type="email" error={errors.email?.message} {...register("email")} />
+        <Textarea label="Requirements and notes" maxLength={2000} rows={4} hint="Customer requirements, preferred site visit date, special instructions."
+          error={errors.notes?.message} {...register("notes")} />
         <Textarea label={lead.channel === "phone" ? "Enquiry notes" : "Reason for visit"} maxLength={500} error={errors.reason?.message} {...register("reason")} />
         <Controller control={form.control} name="store" render={({ field }) => (
           <Segmented label="Store" value={field.value} onChange={field.onChange} options={toOptions(stores)} />
+        )} />
+        <Controller control={form.control} name="event_id" render={({ field }) => (
+          <Combobox label="Event" value={field.value} onChange={field.onChange} allLabel="Not from an event" options={eventOptions} />
         )} />
         <EnquiryFields optional />
         <Input label="Quotation value (₹)" inputMode="decimal" error={errors.quotation_value?.message} {...register("quotation_value")} />

@@ -15,7 +15,7 @@ vi.mock("../../lib/api", () => ({
   ApiError: class extends Error {},
   get: vi.fn(async (url: string) => {
     if (url === "/sub-brands") return [{ id: "sb1", name: "Moon & Baker", usable: true, locations: [{ id: "x1", name: "Hyderabad", is_active: true }, { id: "x2", name: "Bangalore", is_active: true }], brand: { id: "b1", name: "SSA India" } }];
-    if (url === "/public/sub-brands") return [];
+    if (url === "/public/sub-brands" || url === "/events") return [];
     return [{ id: "u2", full_name: "Priya Nair", store: "Hyderabad", active_leads: 3 }, { id: "u3", full_name: "Kiran Rao", store: "Bangalore", active_leads: 1 }];
   }),
 }));
@@ -38,7 +38,7 @@ async function fill() {
   const user = userEvent.setup();
   await user.click(screen.getByRole("radio", { name: "Phone enquiry" }));
   await user.type(screen.getByLabelText("Full name"), "Rahul Patel");
-  await user.type(screen.getByLabelText("Email address"), "r@example.com");
+  await user.type(screen.getByLabelText("Email address (optional)"), "r@example.com");
   await user.type(screen.getByLabelText("Phone number"), "9876543210");
   await user.type(screen.getByLabelText("Location"), "Surat");
   await user.click(screen.getByRole("combobox", { name: "How did they hear about us?" }));
@@ -73,6 +73,32 @@ describe("StaffNewLead", () => {
     expect(await screen.findByRole("heading", { name: /Rahul/ })).toBeInTheDocument();
     const [, body] = post.mock.calls.find(([url]) => url === "/leads/staff")!;
     expect(body).toMatchObject({ store: "Hyderabad", assigned_user_id: "u3" }); // own store preselected
+  });
+
+  it("saves without an email and keeps every phone number and the notes", async () => {
+    const user = await fill();
+    await screen.findByText(/previously with Priya Nair/); // the lookup also fills in "existing customer"
+    await user.clear(screen.getByLabelText("Email address (optional)"));
+    await user.click(screen.getByRole("button", { name: "Add another phone number" }));
+    await user.type(screen.getByLabelText("Phone number 2"), "9123456789");
+    await user.click(screen.getByRole("button", { name: "Add another phone number" })); // left blank on purpose
+    await user.type(screen.getByLabelText("Requirements and notes (optional)"), "Site visit first Saturday");
+    await user.click(screen.getByRole("button", { name: "Save check-in" }));
+    expect(await screen.findByRole("heading", { name: /Rahul/ })).toBeInTheDocument();
+    const [, body] = post.mock.calls.find(([url]) => url === "/leads/staff")!;
+    expect(body).toMatchObject({ extra_phones: ["9123456789"], notes: "Site visit first Saturday" });
+    expect(body).not.toHaveProperty("email");
+    expect(body).not.toHaveProperty("attended_by_id");
+  });
+
+  it("refuses a malformed email but not an empty one", async () => {
+    const user = await fill();
+    await user.type(screen.getByLabelText("Email address (optional)"), "x");
+    await user.clear(screen.getByLabelText("Email address (optional)"));
+    await user.type(screen.getByLabelText("Email address (optional)"), "not-an-email");
+    await user.click(screen.getByRole("button", { name: "Save check-in" }));
+    expect(await screen.findAllByText("Enter a valid email address")).not.toHaveLength(0);
+    expect(post.mock.calls.some(([url]) => url === "/leads/staff")).toBe(false);
   });
 
   it("requires a manual choice when the earlier manager is unavailable", async () => {

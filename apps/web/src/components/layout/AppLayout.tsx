@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react";
-import { BookOpen, Building2, ChevronDown, ClipboardList, Download, LayoutDashboard, LogOut, Menu, Palette, PanelLeftClose, PanelLeftOpen, Plus, ScrollText, Search, Settings2, Share, ShieldCheck, Smartphone, UserCircle, Layers, Users, X } from "lucide-react";
+import { BookOpen, Building2, CalendarDays, ChevronDown, ClipboardList, Download, LayoutDashboard, LogOut, Menu, Palette, PanelLeftClose, PanelLeftOpen, Plus, ScrollText, Search, Settings2, Share, ShieldCheck, Smartphone, UserCircle, Layers, Users, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../../features/auth/AuthContext";
@@ -21,6 +21,7 @@ const GROUPS: { id: string; label: string; items: NavItem[] }[] = [
   { id: "workspace", label: "Workspace", items: [
     { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard, min: "manager" },
     { to: "/check-ins", label: "Check-ins", icon: ClipboardList, min: "manager" },
+    { to: "/events", label: "Events", icon: CalendarDays, min: "manager" },
   ] },
   { id: "manage", label: "Manage", items: [
     { to: "/brands", label: "Brands", icon: Building2, min: "super_admin" },

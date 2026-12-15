@@ -49,7 +49,7 @@ describe("NewLead (public reception form)", () => {
     post.mockResolvedValue({ data: { data: lead } });
     const user = setup();
     await user.type(screen.getByLabelText("Full name"), "Rahul Patel");
-    await user.type(screen.getByLabelText("Email address"), "r@example.com");
+    await user.type(screen.getByLabelText("Email address (optional)"), "r@example.com");
     await user.type(screen.getByLabelText("Phone number"), "9876543210");
     await user.click(screen.getByRole("combobox", { name: "Why are you visiting?" }));
     await user.click(await screen.findByRole("option", { name: "Other" }));

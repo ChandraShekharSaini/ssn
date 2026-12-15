@@ -7,12 +7,13 @@ import { apiUrl, get } from "../../lib/api";
 import { CHANNEL_LABEL, CUSTOMER_TYPE_LABEL, LEAD_SOURCES, PRODUCT_CATEGORIES, PROJECT_STAGES, STATUS_LABEL, labelOptions, storeNames, toOptions } from "../../lib/lead-options";
 import { atLeast } from "../../lib/roles";
 import { initials } from "../../lib/utils";
-import type { AdminSubBrand, Lead, Page, User } from "../../types/api";
+import type { AdminSubBrand, EventSummary, Lead, Page, User } from "../../types/api";
 import { useAuth } from "../auth/AuthContext";
+import { ImportLeads } from "./ImportLeads";
 import { LeadSheet, RepeatBadge } from "./LeadSheet";
 
 const PAGE_SIZE = 15;
-const EMPTY = { store: "", subBrand: "", manager: "", from: "", to: "", visitor: "", status: "", channel: "", source: "", customer: "", stage: "", category: "" };
+const EMPTY = { event: "", store: "", subBrand: "", manager: "", from: "", to: "", visitor: "", status: "", channel: "", source: "", customer: "", stage: "", category: "" };
 type Applied = typeof EMPTY;
 const VISITOR_OPTIONS = [{ value: "repeat", label: "Repeat visitors" }, { value: "first", label: "First-time visitors" }];
 /** Filters that are a plain choice from a list. */
@@ -33,7 +34,7 @@ export default function LeadHistory() {
   const [q, setQ] = useState(params.get("q") ?? "");
   const [search, setSearch] = useState(params.get("q") ?? "");
   // The dashboard's "View all" carries its store choice across as ?store=
-  const [applied, setApplied] = useState<Applied>(() => ({ ...EMPTY, store: params.get("store") ?? "" }));
+  const [applied, setApplied] = useState<Applied>(() => ({ ...EMPTY, store: params.get("store") ?? "", event: params.get("event") ?? "" }));
   const [sort, setSort] = useState<"desc" | "asc">("desc");
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<Lead | null>(null);
@@ -52,7 +53,7 @@ export default function LeadHistory() {
     date_from: from ? new Date(`${from}T00:00:00`).toISOString() : undefined,
     date_to: to ? new Date(new Date(`${to}T00:00:00`).getTime() + 864e5).toISOString() : undefined,
     repeat: visitor === "repeat" ? true : visitor === "first" ? false : undefined,
-    store: applied.store || undefined, status: applied.status || undefined, channel: applied.channel || undefined, lead_source: applied.source || undefined,
+    event_id: applied.event || undefined, store: applied.store || undefined, status: applied.status || undefined, channel: applied.channel || undefined, lead_source: applied.source || undefined,
     customer_type: applied.customer || undefined, project_stage: applied.stage || undefined, product_category: applied.category || undefined,
     sort,
   };
@@ -62,6 +63,7 @@ export default function LeadHistory() {
     placeholderData: (p) => p,
   });
   const subBrands = useQuery({ queryKey: ["sub-brands", "filter"], queryFn: () => get<AdminSubBrand[]>("/sub-brands") });
+  const events = useQuery({ queryKey: ["events", "list", "all"], queryFn: () => get<EventSummary[]>("/events") });
   const managers = useQuery({ queryKey: ["users", "manager"], enabled: canFilterManager, queryFn: () => get<User[]>("/users", { role: "manager" }) });
 
   // Store names come from the sub-brands this user can see.
@@ -99,6 +101,7 @@ export default function LeadHistory() {
     subBrand && { key: "sb", label: subBrands.data?.find((x) => x.id === subBrand)?.name ?? "Sub-brand", remove: () => set({ subBrand: "" }) },
     manager && { key: "mg", label: managers.data?.find((u) => u.id === manager)?.full_name ?? "Manager", remove: () => set({ manager: "" }) },
     (from || to) && { key: "dt", label: from && to ? `${day(from)} to ${day(to)}` : from ? `From ${day(from)}` : `Until ${day(to)}`, remove: () => set({ from: "", to: "" }) },
+    applied.event && { key: "ev", label: events.data?.find((x) => x.id === applied.event)?.name ?? "Event", remove: () => set({ event: "" }) },
     visitor && { key: "vt", label: VISITOR_OPTIONS.find((o) => o.value === visitor)?.label ?? "Visitors", remove: () => set({ visitor: "" }) },
     ...CHOICES.map((c) => applied[c.key] && { key: c.key, label: c.options.find((o) => o.value === applied[c.key])?.label ?? c.label, remove: () => set({ [c.key]: "" }) }),
     search && { key: "q", label: `"${search}"`, remove: () => { setQ(""); setSearch(""); setPage(1); } },
@@ -111,6 +114,7 @@ export default function LeadHistory() {
         description={total === undefined ? "Search, filter and export check-ins." : `${total.toLocaleString()} ${total === 1 ? "check-in" : "check-ins"}${active ? " match your filters" : " in total"}. Search, filter and export.`}
         action={<div className="flex flex-wrap gap-2">
           <Link to="/check-ins/new" className="btn btn-primary"><Plus className="size-4" aria-hidden />New check-in</Link>
+          {atLeast(user, "sub_brand_admin") && <ImportLeads />}
           <Button variant="secondary" loading={exporting} onClick={() => void runExport()}><Download className="size-4" aria-hidden />{exporting ? "Preparing…" : "Export CSV"}</Button>
         </div>} />
 
@@ -128,6 +132,12 @@ export default function LeadHistory() {
                 <PanelField label="Manager">
                   <Combobox ariaLabel="Filter by manager" size="default" className="w-full" value={draft.manager} onChange={(v) => setDraft((d) => ({ ...d, manager: v }))} allLabel="All managers"
                     options={managers.data?.map((u) => ({ value: u.id, label: u.full_name })) ?? []} />
+                </PanelField>
+              )}
+              {!!events.data?.length && (
+                <PanelField label="Event">
+                  <Combobox ariaLabel="Filter by event" size="default" className="w-full" value={draft.event} onChange={(v) => setDraft((d) => ({ ...d, event: v }))} allLabel="All events"
+                    options={events.data.map((x) => ({ value: x.id, label: x.name, group: x.sub_brand.name }))} />
                 </PanelField>
               )}
               <PanelField label="Visitors">
@@ -177,13 +187,14 @@ export default function LeadHistory() {
                       {l.has_photo ? <img src={apiUrl(`/leads/${l.id}/photo`)} alt="" loading="lazy" className="size-10 shrink-0 rounded-full object-cover" />
                         : <span className="grid size-10 shrink-0 place-items-center rounded-full bg-tint font-display text-sm font-bold text-deep">{initials(l.full_name)}</span>}
                       <div className="min-w-0"><p className="flex items-center gap-2 font-semibold text-ink"><span className="truncate">{l.full_name}</span>{!!l.repeat_count && <RepeatBadge n={l.repeat_count} />}</p>
-                        <p className="truncate text-xs text-muted-foreground">{l.email}</p>
+                        <p className="truncate text-xs text-muted-foreground">{l.email ?? "No email"}</p>
                         </div></div></Td>
-                    <Td className="tabular-nums">{l.phone}</Td>
-                    <Td><p className="font-medium">{l.sub_brand.name}</p><p className="text-xs text-muted-foreground">{l.store ? `${l.brand.name} · ${l.store}` : l.brand.name}</p></Td>
+                    <Td className="tabular-nums">{l.phone}{!!l.extra_phones.length && <p className="text-xs text-muted-foreground" title={l.extra_phones.join(", ")}>+{l.extra_phones.length} more</p>}</Td>
+                    <Td><p className="font-medium">{l.sub_brand.name}</p><p className="text-xs text-muted-foreground">{l.store ? `${l.brand.name} · ${l.store}` : l.brand.name}</p>{l.event && <p className="text-xs font-medium text-brand">{l.event.name}</p>}</Td>
                     <Td ><span className="inline-flex items-center gap-2">
                       <span className="grid size-6 place-items-center rounded-full bg-ground font-display text-xs font-bold text-muted-foreground ring-1 ring-line ring-inset">{initials(l.assigned_manager.full_name)}</span>
                       {l.assigned_manager.full_name}</span>
+                      {l.attended_by && <p className="mt-1 text-xs text-muted-foreground">Attended by {l.attended_by.full_name}</p>}
                       {l.assignment_method === "previous_unavailable" && <p className="mt-1 text-xs font-semibold text-danger">Needs a manager</p>}</Td>
                     <Td>{l.status ? <Badge tone={l.status === "new" ? "info" : "neutral"}>{STATUS_LABEL[l.status]}</Badge> : <span className="text-xs text-muted-foreground">Not tracked</span>}
                       {l.channel === "phone" && <p className="mt-1 text-xs text-muted-foreground">Phone enquiry</p>}</Td>
@@ -194,7 +205,7 @@ export default function LeadHistory() {
                     <Td className="w-16 text-right"><RowActions label={`Actions for ${l.full_name}`} items={[
                       { label: "View details", icon: Eye, onSelect: () => setSelected(l) },
                       { label: "Call", icon: Phone, href: `tel:${l.phone}` },
-                      { label: "Email", icon: Mail, href: `mailto:${l.email}` },
+                      ...(l.email ? [{ label: "Email", icon: Mail, href: `mailto:${l.email}` }] : []),
                     ]} /></Td>
                   </tr>
                 );
