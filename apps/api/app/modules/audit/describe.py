@@ -47,10 +47,14 @@ LABELS: dict[str, tuple[str, str]] = {
     "lead.create": ("Visitor checked in", "success"),
     "lead.update": ("Check-in updated", "info"),
     "lead.assign": ("Check-in reassigned", "info"),
+    "lead.visit": ("Visit recorded", "success"),
+    "lead.import": ("Customers imported", "success"),
+    "event.create": ("Event created", "success"),
+    "event.update": ("Event updated", "info"),
     "lead.file_add": ("Drawing added", "success"),
     "lead.file_remove": ("Drawing removed", "danger"),
 }
-ENTITY_LABEL = {"user": "User", "brand": "Brand", "sub_brand": "Sub-brand", "lead": "Check-in"}
+ENTITY_LABEL = {"user": "User", "brand": "Brand", "sub_brand": "Sub-brand", "lead": "Check-in", "event": "Event"}
 
 
 @dataclass
@@ -154,6 +158,15 @@ def describe(action: str, entity_type: str, entity_id: uuid.UUID | None, actor_i
         case "lead.assign":
             old, new = names.of("user", meta.get("from_user_id")), names.of("user", meta.get("to_user_id"))
             text = "Reassigned a check-in" + (f" from {old}" if old else "") + (f" to {new}" if new else "")
+        case "lead.visit":
+            text = "Recorded a customer visit"
+        case "lead.import":
+            text = (f"Imported customers into {t}: {meta.get('created', 0)} added, {meta.get('skipped', 0)} skipped, "
+                    f"{meta.get('failed', 0)} failed")
+        case "event.create":
+            text = f"Created the event {t}"
+        case "event.update":
+            text = f"Updated the event {t}" + (f": {changed}" if changed else "")
         case "lead.file_add":
             text = "Added a drawing to a check-in"
         case "lead.file_remove":

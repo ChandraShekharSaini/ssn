@@ -2,13 +2,14 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import ForeignKey, Index, Integer, LargeBinary, Numeric, String
+from sqlalchemy import ForeignKey, Index, Integer, LargeBinary, Numeric, String, Text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.common.models import created_col, pk
 from app.core.database import Base
 from app.modules.brands.models import Brand
+from app.modules.events.models import Event
 from app.modules.sub_brands.models import SubBrand
 from app.modules.users.models import User
 
@@ -44,16 +45,18 @@ class Lead(Base):
         # "same visitor at the same sub-brand" lookups (duplicate guard, repeat visits)
         Index("ix_leads_sub_brand_phone", "sub_brand_id", "phone"),
         Index("ix_leads_sub_brand_email", "sub_brand_id", "email"),
+        Index("ix_leads_event_id", "event_id"),
     )
 
     id: Mapped[uuid.UUID] = pk()
     full_name: Mapped[str] = mapped_column(String(200))
-    email: Mapped[str] = mapped_column(String(320))
+    # NULL when not given. Never "": matching on email must not pair up two customers who both left it blank.
+    email: Mapped[str | None] = mapped_column(String(320))
     phone: Mapped[str] = mapped_column(String(32))
     reason: Mapped[str] = mapped_column(String(500), server_default="")
     photo_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("lead_photos.id", ondelete="RESTRICT"))
-    channel: Mapped[str] = mapped_column(String(16), server_default="walk_in")  # walk_in | phone
+    channel: Mapped[str] = mapped_column(String(16), server_default="walk_in")  # walk_in | phone | import
     store: Mapped[str | None] = mapped_column(String(80))  # which showroom the visit or enquiry is for
     location: Mapped[str | None] = mapped_column(String(200))  # the customer's own area
     lead_source: Mapped[str | None] = mapped_column(String(40))
@@ -67,6 +70,13 @@ class Lead(Base):
     quotation_value: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
     order_value: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
     drawing_link: Mapped[str | None] = mapped_column(String(2048))
+    # Customer requirements, preferred site visit dates, special instructions. Visible to whoever can see the lead.
+    notes: Mapped[str | None] = mapped_column(Text)
+    event_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("events.id", ondelete="RESTRICT"))
+    # The team member who most recently attended the customer (see LeadVisit for the full history).
+    attended_by_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"))
     brand_id: Mapped[uuid.UUID] = _fk("brands")
     sub_brand_id: Mapped[uuid.UUID] = _fk("sub_brands")
     assigned_user_id: Mapped[uuid.UUID] = _fk("users")
@@ -79,6 +89,48 @@ class Lead(Base):
     sub_brand: Mapped[SubBrand] = relationship(lazy="joined")
     assignee: Mapped[User] = relationship(foreign_keys=[assigned_user_id], lazy="joined")
     creator: Mapped[User | None] = relationship(foreign_keys=[created_by], lazy="joined")
+    attendant: Mapped[User | None] = relationship(foreign_keys=[attended_by_id], lazy="joined")
+    event: Mapped[Event | None] = relationship(lazy="joined")
+    phones: Mapped[list["LeadPhone"]] = relationship(
+        lazy="selectin", order_by="LeadPhone.position", cascade="all, delete-orphan")
+
+    @property
+    def extra_phones(self) -> list[str]:
+        return [p.phone for p in self.phones]
+
+
+class LeadPhone(Base):
+    """Further contact numbers for the same customer. The first number stays on Lead.phone, which is what
+    assignment, repeat-visit and duplicate matching use."""
+
+    __tablename__ = "lead_phones"
+    __table_args__ = (
+        Index("ix_lead_phones_lead_id", "lead_id"),
+        Index("ix_lead_phones_phone", "phone"),
+        Index("uq_lead_phones_lead_phone", "lead_id", "phone", unique=True),
+    )
+
+    id: Mapped[uuid.UUID] = pk()
+    lead_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("leads.id", ondelete="CASCADE"))
+    phone: Mapped[str] = mapped_column(String(32))
+    position: Mapped[int] = mapped_column(Integer)
+
+
+class LeadVisit(Base):
+    """One occasion a team member attended the customer. Append-only."""
+
+    __tablename__ = "lead_visits"
+    __table_args__ = (Index("ix_lead_visits_lead_id_visited_at", "lead_id", "visited_at"),)
+
+    id: Mapped[uuid.UUID] = pk()
+    lead_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("leads.id", ondelete="CASCADE"))
+    attended_by_id: Mapped[uuid.UUID] = _fk("users")
+    recorded_by_id: Mapped[uuid.UUID] = _fk("users")
+    note: Mapped[str | None] = mapped_column(String(500))
+    visited_at: Mapped[datetime] = created_col()
+
+    attended_by: Mapped[User] = relationship(foreign_keys=[attended_by_id], lazy="joined")
+    recorded_by: Mapped[User] = relationship(foreign_keys=[recorded_by_id], lazy="joined")
 
 
 class LeadFile(Base):

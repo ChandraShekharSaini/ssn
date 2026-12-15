@@ -6,7 +6,7 @@ from sqlalchemy import Select, and_, exists, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
 from app.core.access import sub_brand_scope
-from app.modules.leads.models import Lead
+from app.modules.leads.models import Lead, LeadPhone
 from app.modules.users.models import Role, User
 
 
@@ -28,6 +28,7 @@ class LeadFilters:
     project_stage: str | None = None
     product_category: str | None = None
     store: str | None = None
+    event_id: uuid.UUID | None = None
 
 
 def earlier_visits(lead) -> Select:
@@ -78,13 +79,14 @@ def _escape(s: str) -> str:
 def _apply(q: Select[tuple[Lead]], f: LeadFilters) -> Select[tuple[Lead]]:
     if f.q:
         like = f"%{_escape(f.q.strip())}%"
-        q = q.where(or_(Lead.full_name.ilike(like), Lead.email.ilike(like), Lead.phone.ilike(like)))
+        q = q.where(or_(Lead.full_name.ilike(like), Lead.email.ilike(like), Lead.phone.ilike(like),
+                        exists().where(LeadPhone.lead_id == Lead.id, LeadPhone.phone.ilike(like))))
     for col, val in (
         (Lead.brand_id, f.brand_id), (Lead.sub_brand_id, f.sub_brand_id),
         (Lead.assigned_user_id, f.assigned_user_id), (Lead.created_by, f.created_by),
         (Lead.status, f.status), (Lead.channel, f.channel), (Lead.lead_source, f.lead_source),
         (Lead.customer_type, f.customer_type), (Lead.project_stage, f.project_stage),
-        (Lead.product_category, f.product_category), (Lead.store, f.store),
+        (Lead.product_category, f.product_category), (Lead.store, f.store), (Lead.event_id, f.event_id),
     ):
         if val:
             q = q.where(col == val)

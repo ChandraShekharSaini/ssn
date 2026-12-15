@@ -3,29 +3,31 @@ import logging
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, lazyload
 
 from app.core.access import sub_brand_scope
 from app.core.config import get_settings
-from app.core.exceptions import BusinessRuleError, NotFoundError, PermissionDeniedError
+from app.core.exceptions import AppError, BusinessRuleError, NotFoundError, PermissionDeniedError
 from app.modules.audit import service as audit
 from app.modules.brands.models import Brand
-from app.modules.leads import assignment, repository
+from app.modules.events.models import Event
+from app.modules.leads import assignment, importer, repository
 from app.modules.leads.repository import repeat_info
-from app.modules.leads.models import IdempotencyKey, Lead, LeadFile, LeadPhoto
+from app.modules.leads.models import IdempotencyKey, Lead, LeadFile, LeadPhone, LeadPhoto, LeadVisit
 from app.modules.leads.schemas import (
-    AssignmentPreview, CreatedLeadOut, LeadCreate, LeadOut, LeadUpdate, ManagerOption, PreviewRequest, StaffLeadCreate,
+    AssignmentPreview, CreatedLeadOut, LeadCreate, LeadOut, LeadUpdate, ManagerOption, PreviewRequest,
+    ImportResult, ImportRow, VisitCreate,
 )
 from app.modules.notifications import service as notifications
 from app.modules.sub_brands.models import SubBrand
-from app.modules.users.models import User
+from app.modules.users.models import Role, User
 
 
 def to_out(lead: Lead, repeat: tuple[int, datetime | None] = (0, None)) -> LeadOut:
     return LeadOut(
-        id=lead.id, full_name=lead.full_name, email=lead.email, phone=lead.phone,
+        id=lead.id, full_name=lead.full_name, email=lead.email, phone=lead.phone, extra_phones=lead.extra_phones,
         reason=lead.reason, has_photo=lead.photo_id is not None,
         brand={"id": lead.brand.id, "name": lead.brand.name},
         sub_brand={"id": lead.sub_brand.id, "name": lead.sub_brand.name},
@@ -35,7 +37,9 @@ def to_out(lead: Lead, repeat: tuple[int, datetime | None] = (0, None)) -> LeadO
         channel=lead.channel, store=lead.store, location=lead.location, lead_source=lead.lead_source, customer_type=lead.customer_type,
         project_stage=lead.project_stage, product_category=lead.product_category, status=lead.status,
         assignment_method=lead.assignment_method, quotation_value=lead.quotation_value,
-        order_value=lead.order_value, drawing_link=lead.drawing_link,
+        order_value=lead.order_value, drawing_link=lead.drawing_link, notes=lead.notes,
+        event=({"id": lead.event.id, "name": lead.event.name} if lead.event else None),
+        attended_by=({"id": lead.attendant.id, "full_name": lead.attendant.full_name} if lead.attendant else None),
     )
 
 
@@ -95,8 +99,9 @@ def create_checkin(db: Session, actor: User | None, data: LeadCreate, idempotenc
     if existing:
         return existing, False, False
 
-    channel = data.channel if isinstance(data, StaffLeadCreate) else "walk_in"
-    chosen_id = data.assigned_user_id if isinstance(data, StaffLeadCreate) else None
+    channel = getattr(data, "channel", "walk_in")  # the public form has none
+    chosen_id = getattr(data, "assigned_user_id", None)
+    attended_id = getattr(data, "attended_by_id", None)
 
     sb = _lock(db, SubBrand, data.sub_brand_id, write=True)
     if sb is None:
@@ -109,10 +114,12 @@ def create_checkin(db: Session, actor: User | None, data: LeadCreate, idempotenc
         if chosen_id:
             raise PermissionDeniedError("You can only choose a manager in your own sub-brand")
     if dedupe:
+        # Email is optional: `== None` would match every lead that has none, so it only joins in when given.
+        same_person = [Lead.phone == data.phone, *([Lead.email == data.email] if data.email else [])]
         recent = db.scalars(
             select(Lead).where(
                 Lead.sub_brand_id == sb.id, Lead.channel == channel,
-                or_(Lead.phone == data.phone, Lead.email == data.email),
+                or_(*same_person),
                 Lead.created_at >= datetime.now(UTC) - timedelta(minutes=get_settings().duplicate_checkin_window_minutes))
             .order_by(Lead.created_at.desc()).limit(1)).unique().first()
         if recent is not None:
@@ -125,6 +132,9 @@ def create_checkin(db: Session, actor: User | None, data: LeadCreate, idempotenc
         raise BusinessRuleError("The parent brand is inactive")
     if data.store:
         _check_store(sb, data.store)
+    if data.event_id:
+        _check_event(db, sb.id, data.event_id)
+    attendant = _attendant(db, sb, attended_id) if attended_id else None
 
     if chosen_id:
         picked, method = _eligible_user(db, sb, chosen_id), "manual"
@@ -143,12 +153,16 @@ def create_checkin(db: Session, actor: User | None, data: LeadCreate, idempotenc
         full_name=data.full_name, email=data.email, phone=data.phone, reason=data.reason, channel=channel,
         store=data.store or assignee.store, location=data.location, lead_source=data.lead_source, customer_type=data.customer_type,
         project_stage=data.project_stage, product_category=data.product_category, drawing_link=data.drawing_link,
+        notes=data.notes, event_id=data.event_id, attended_by_id=attendant.id if attendant else None,
+        phones=[LeadPhone(phone=p, position=i) for i, p in enumerate(_others(data.phone, data.extra_phones))],
         assignment_method=method, status="new",
         brand_id=brand.id, sub_brand_id=sb.id, assigned_user_id=assignee.id, created_by=actor.id if actor else None,
     )
     db.add(lead)
     db.flush()
     db.add(IdempotencyKey(key=idempotency_key, request_hash=req_hash, lead_id=lead.id))
+    if attendant is not None:
+        db.add(LeadVisit(lead_id=lead.id, attended_by_id=attendant.id, recorded_by_id=actor.id))
     try:
         db.flush()
     except IntegrityError:
@@ -165,6 +179,33 @@ def create_checkin(db: Session, actor: User | None, data: LeadCreate, idempotenc
         _best_effort(db, lambda: notifications.notify_check_in(
             db, lead, repeat_count=repeat_info(db, [lead]).get(lead.id, (0, None))[0]))
     return lead, True, False
+
+
+def _others(primary: str, numbers: list[str]) -> list[str]:
+    """Further numbers, without repeats and without the primary one."""
+    return [p for p in dict.fromkeys(numbers) if p != primary]
+
+
+def _check_event(db: Session, sub_brand_id: uuid.UUID, event_id: uuid.UUID) -> None:
+    """One message for every failure: the public form must not learn which event ids exist."""
+    ev = db.get(Event, event_id)
+    if ev is None or ev.sub_brand_id != sub_brand_id or not ev.is_active:
+        raise BusinessRuleError("That event is not open for this sub-brand")
+
+
+def attendants(db: Session, sb: SubBrand) -> list[User]:
+    """Who can be recorded as having attended a customer: the sub-brand's active managers and its owner."""
+    people = list(db.scalars(select(User).where(
+        User.is_active.is_(True),
+        or_(and_(User.role == Role.manager, User.sub_brand_id == sb.id), User.id == sb.assigned_user_id))))
+    return people
+
+
+def _attendant(db: Session, sb: SubBrand, user_id: uuid.UUID) -> User:
+    user = next((u for u in attendants(db, sb) if u.id == user_id), None)
+    if user is None:
+        raise BusinessRuleError("That person is not an active member of this sub-brand's team")
+    return user
 
 
 def _best_effort(db: Session, tell) -> None:
@@ -185,7 +226,7 @@ def _eligible_user(db: Session, sb: SubBrand, user_id: uuid.UUID) -> User:
 
 def preview(db: Session, actor: User, data: PreviewRequest) -> AssignmentPreview:
     sb = _managed_sub_brand(db, actor, data.sub_brand_id)
-    pick = assignment.suggest(db, sb, data.phone, data.email.strip().lower(), data.store)
+    pick = assignment.suggest(db, sb, data.phone, (data.email or "").strip().lower(), data.store)
     ref = lambda u: {"id": u.id, "full_name": u.full_name, "store": u.store} if u else None  # noqa: E731
     return AssignmentPreview(
         # An unavailable previous manager means a person has to decide, so nothing is suggested.
@@ -208,11 +249,24 @@ def _get_for_update(db: Session, actor: User, lead_id: uuid.UUID) -> Lead:
 
 def update(db: Session, actor: User, lead_id: uuid.UUID, data: LeadUpdate) -> Lead:
     lead = _get_for_update(db, actor, lead_id)
-    changed = {k: v for k, v in data.model_dump(exclude_unset=True).items() if getattr(lead, k) != v}
+    fields = data.model_dump(exclude_unset=True)
+    extra = fields.pop("extra_phones", None)
+    changed = {k: v for k, v in fields.items() if getattr(lead, k) != v}
     if changed.get("store"):
         _check_store(db.get(SubBrand, lead.sub_brand_id), changed["store"])
+    if changed.get("event_id"):  # an event closed since the lead was tagged stays on it
+        _check_event(db, lead.sub_brand_id, changed["event_id"])
     for k, v in changed.items():
         setattr(lead, k, v)
+    if extra is not None or "phone" in changed:
+        wanted = _others(lead.phone, extra if extra is not None else lead.extra_phones)
+        if wanted != lead.extra_phones:
+            # Rows for numbers that stay are kept: replacing them would insert before deleting and trip the unique index.
+            have = {p.phone: p for p in lead.phones}
+            lead.phones = [have.get(ph) or LeadPhone(phone=ph) for ph in wanted]
+            for i, row in enumerate(lead.phones):
+                row.position = i
+            changed["extra_phones"] = wanted
     if changed:
         # Field names only: the audit log never holds visitor details.
         audit.record(db, actor.id, "lead.update", "lead", lead.id, fields=sorted(changed),
@@ -237,6 +291,103 @@ def reassign(db: Session, actor: User, lead_id: uuid.UUID, user_id: uuid.UUID) -
     if target.id not in (old, actor.id):
         _best_effort(db, lambda: notifications.notify_reassigned(db, lead))
     return lead
+
+
+def record_visit(db: Session, actor: User, lead_id: uuid.UUID, data: VisitCreate) -> LeadVisit:
+    """The customer visited or was attended to. Logged against the lead and the team member handling them."""
+    lead = _get_for_update(db, actor, lead_id)
+    sb = db.get(SubBrand, lead.sub_brand_id)
+    team = {u.id for u in attendants(db, sb)}
+    who = data.attended_by_id or (actor.id if actor.id in team else lead.assigned_user_id)
+    attendant = _attendant(db, sb, who)
+    visit = LeadVisit(lead_id=lead.id, attended_by_id=attendant.id, recorded_by_id=actor.id, note=data.note)
+    db.add(visit)
+    lead.attended_by_id = attendant.id
+    audit.record(db, actor.id, "lead.visit", "lead", lead.id, sub_brand_id=str(lead.sub_brand_id))
+    db.commit()
+    db.refresh(visit)
+    return visit
+
+
+def list_visits(db: Session, actor: User, lead_id: uuid.UUID) -> list[LeadVisit]:
+    get(db, actor, lead_id)
+    return list(db.scalars(select(LeadVisit).where(LeadVisit.lead_id == lead_id)
+                           .order_by(LeadVisit.visited_at.desc(), LeadVisit.id)).unique())
+
+
+MAX_PROBLEMS_SHOWN = 100
+
+
+def import_leads(db: Session, actor: User, sub_brand_id: uuid.UUID, event_id: uuid.UUID | None, data: bytes,
+                 *, dry_run: bool) -> ImportResult:
+    """Bulk-add customers from a file into one sub-brand, optionally tagged to an event. Rows are assigned
+    like any other check-in. A customer already in the sub-brand (same phone or email) is skipped, so
+    uploading the same file twice adds nothing. dry_run reports what would happen and writes nothing."""
+    sb = _managed_sub_brand(db, actor, sub_brand_id)
+    if not sb.is_active or not sb.brand.is_active:
+        raise BusinessRuleError("This sub-brand is inactive")
+    if event_id:
+        _check_event(db, sb.id, event_id)
+    if not assignment.eligible(db, sb):
+        raise BusinessRuleError("This sub-brand has no active manager to take the leads")
+    open_stores = {x.name for x in sb.locations if x.is_active}
+
+    results: list[ImportRow] = []
+    parsed = []
+    for n, item in importer.read_leads(data):
+        name = str(item.get("full_name", ""))
+        try:
+            lead = importer.build(item, sb.id, event_id)
+            if lead.store and lead.store not in open_stores:
+                raise ValueError(f"{sb.name} has no location called {lead.store}")
+            parsed.append((n, lead))
+        except ValueError as e:
+            results.append(ImportRow(row=n, name=name, outcome="error", message=str(e)))
+
+    phones = [x.phone for _, x in parsed]
+    emails = [x.email for _, x in parsed if x.email]
+    rows = db.execute(select(Lead.phone, Lead.email).where(
+        Lead.sub_brand_id == sb.id, or_(Lead.phone.in_(phones), Lead.email.in_(emails)))).all()
+    # A number kept only as someone's second number is still that customer.
+    spare = db.scalars(select(LeadPhone.phone).join(Lead, Lead.id == LeadPhone.lead_id).where(
+        Lead.sub_brand_id == sb.id, LeadPhone.phone.in_(phones))).all()
+    have_phone = {r.phone for r in rows} | set(spare)
+    have_email = {r.email for r in rows if r.email}
+
+    ok = 0
+    for n, lead in parsed:
+        dup = lead.phone in have_phone or (lead.email is not None and lead.email in have_email)
+        if dup:
+            results.append(ImportRow(row=n, name=lead.full_name, outcome="skipped",
+                                     message="Already a customer of this sub-brand (same phone or email)"))
+            continue
+        try:
+            if not dry_run:
+                create_checkin(db, actor, lead, f"import-{uuid.uuid4()}", dedupe=False, notify=False)
+        except AppError as e:
+            db.rollback()
+            results.append(ImportRow(row=n, name=lead.full_name, outcome="error", message=e.message))
+            continue
+        except Exception:  # noqa: BLE001
+            # Rows saved so far stay saved; the rest of the file and the audit entry must still happen.
+            db.rollback()
+            logging.getLogger(__name__).exception("Import row %s failed", n)
+            results.append(ImportRow(row=n, name=lead.full_name, outcome="error", message="Could not be saved"))
+            continue
+        ok += 1
+        have_phone.add(lead.phone)  # the same person twice in one file
+        if lead.email:
+            have_email.add(lead.email)
+
+    skipped = sum(r.outcome == "skipped" for r in results)
+    failed = len(results) - skipped
+    if not dry_run:
+        audit.record(db, actor.id, "lead.import", "sub_brand", sb.id, created=ok, skipped=skipped, failed=failed,
+                     event_id=str(event_id) if event_id else None)
+        db.commit()
+    results.sort(key=lambda r: r.row)
+    return ImportResult(dry_run=dry_run, total=ok + len(results), created=ok, skipped=skipped, failed=failed,
+                        problems=results[:MAX_PROBLEMS_SHOWN])
 
 
 def _check_store(sb: SubBrand, store: str) -> None:

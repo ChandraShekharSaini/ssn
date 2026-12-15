@@ -35,7 +35,7 @@ def _check_ins(db: Session, user: User, like: str, limit: int) -> SearchGroup:
         Lead.full_name.ilike(like), Lead.email.ilike(like), Lead.phone.ilike(like), Lead.reason.ilike(like),
     )).order_by(Lead.created_at.desc(), Lead.id)
     total, rows = _run(db, q, limit)
-    hits = [SearchHit(id=r.id, title=r.full_name, subtitle=f"{r.sub_brand.name} · {r.email}",
+    hits = [SearchHit(id=r.id, title=r.full_name, subtitle=f"{r.sub_brand.name} · {r.email or r.phone}",
                       meta=r.created_at.date().isoformat(), ref=r.email) for r in rows]
     return SearchGroup(kind="check_in", label="Check-ins", total=total, hits=hits)
 
