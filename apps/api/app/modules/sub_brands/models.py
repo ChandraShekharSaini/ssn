@@ -1,8 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, ForeignKey, Index, String, Text, func, true
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy import Boolean, ForeignKey, Index, String, Text, Uuid, func, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.common.models import created_col, pk, updated_col
@@ -18,7 +17,7 @@ class SubBrandLocation(Base):
 
     id: Mapped[uuid.UUID] = pk()
     sub_brand_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("sub_brands.id", ondelete="CASCADE")
+        Uuid(as_uuid=True), ForeignKey("sub_brands.id", ondelete="CASCADE")
     )
     name: Mapped[str] = mapped_column(String(80))
     address: Mapped[str | None] = mapped_column(String(300))
@@ -35,7 +34,7 @@ class SubBrand(Base):
 
     id: Mapped[uuid.UUID] = pk()
     brand_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("brands.id", ondelete="RESTRICT"), index=True
+        Uuid(as_uuid=True), ForeignKey("brands.id", ondelete="RESTRICT"), index=True
     )
     name: Mapped[str] = mapped_column(String(120))
     description: Mapped[str | None] = mapped_column(Text)
@@ -43,11 +42,11 @@ class SubBrand(Base):
     logo_url: Mapped[str | None] = mapped_column(String(2048))
     logo_bg: Mapped[str | None] = mapped_column(String(7))
     assigned_user_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), index=True
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), index=True
     )
     # Round-robin cursor: the manager who got the most recent check-in (see leads/assignment.py).
     last_assigned_user_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
     )
     is_active: Mapped[bool] = mapped_column(Boolean, server_default=true())
     created_at: Mapped[datetime] = created_col()

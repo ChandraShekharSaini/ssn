@@ -5,7 +5,7 @@ from pydantic import BaseModel, EmailStr, Field, field_validator
 from app.modules.auth.schemas import UserOut
 from app.modules.users.models import Role, Store
 
-__all__ = ["UserOut", "UserCreate", "UserUpdate", "StatusUpdate"]
+__all__ = ["StatusUpdate", "UserCreate", "UserOut", "UserUpdate"]
 
 
 def _name(v: str) -> str:

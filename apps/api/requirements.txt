@@ -78,12 +78,6 @@ propcache==0.5.4
     # via
     #   aiohttp
     #   yarl
-psycopg==3.3.9
-    # via reception-leads
-psycopg-binary==3.3.9 ; implementation_name != 'pypy'
-    # via psycopg
-psycopg-pool==3.3.3
-    # via psycopg
 py-vapid==1.9.6
     # via pywebpush
 pycparser==3.12 ; implementation_name != 'PyPy'
@@ -121,8 +115,6 @@ typing-extensions==4.16.0
     #   anyio
     #   fastapi
     #   opentelemetry-api
-    #   psycopg
-    #   psycopg-pool
     #   pydantic
     #   pydantic-core
     #   pydantic-settings
@@ -134,8 +126,8 @@ typing-inspection==0.4.5
     #   fastapi
     #   pydantic
     #   pydantic-settings
-tzdata==2026.6 ; sys_platform == 'win32'
-    # via psycopg
+tzdata==2026.6
+    # via reception-leads
 urllib3==2.8.0
     # via requests
 uvicorn==0.54.0

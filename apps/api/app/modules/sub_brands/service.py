@@ -1,6 +1,7 @@
 import uuid
 
-from sqlalchemy import func, select, update as sql_update
+from sqlalchemy import func, select
+from sqlalchemy import update as sql_update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -11,7 +12,13 @@ from app.modules.brands import limits
 from app.modules.brands.models import Brand
 from app.modules.leads.models import Lead
 from app.modules.sub_brands.models import SubBrand, SubBrandLocation
-from app.modules.sub_brands.schemas import LocationIn, LocationUpdate, SubBrandCreate, SubBrandOut, SubBrandUpdate
+from app.modules.sub_brands.schemas import (
+    LocationIn,
+    LocationUpdate,
+    SubBrandCreate,
+    SubBrandOut,
+    SubBrandUpdate,
+)
 from app.modules.users.models import Role, User
 
 _DUP = "A sub-brand with this name already exists under this brand"

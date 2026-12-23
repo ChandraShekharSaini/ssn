@@ -1,12 +1,10 @@
 """Role hierarchy: super_admin > admin (brands) > sub_brand_admin (owns sub-brands) > manager.
 
-Runs against a migrated Postgres given by TEST_DATABASE_URL; skipped otherwise. Every run
+Runs against the isolated SQLite test database configured in conftest.py. Every run
 creates its own uniquely named brands/users, so it is safe to re-run on the same database.
 """
-import os
-import uuid
-
 import itertools as _it
+import uuid
 
 _n = _it.count(int(__import__("time").time()) % 1_000_000 * 10)
 
@@ -18,8 +16,6 @@ def _phone() -> str:
 
 import pytest
 from fastapi.testclient import TestClient
-
-pytestmark = pytest.mark.skipif(not os.environ.get("TEST_DATABASE_URL"), reason="needs TEST_DATABASE_URL")
 
 PASSWORD = "correct-horse-battery"
 

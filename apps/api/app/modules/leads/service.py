@@ -14,11 +14,19 @@ from app.modules.audit import service as audit
 from app.modules.brands.models import Brand
 from app.modules.events.models import Event
 from app.modules.leads import assignment, importer, repository
-from app.modules.leads.repository import repeat_info
 from app.modules.leads.models import IdempotencyKey, Lead, LeadFile, LeadPhone, LeadPhoto, LeadVisit
+from app.modules.leads.repository import repeat_info
 from app.modules.leads.schemas import (
-    AssignmentPreview, CreatedLeadOut, LeadCreate, LeadOut, LeadUpdate, ManagerOption, PreviewRequest,
-    ImportResult, ImportRow, VisitCreate,
+    AssignmentPreview,
+    CreatedLeadOut,
+    ImportResult,
+    ImportRow,
+    LeadCreate,
+    LeadOut,
+    LeadUpdate,
+    ManagerOption,
+    PreviewRequest,
+    VisitCreate,
 )
 from app.modules.notifications import service as notifications
 from app.modules.sub_brands.models import SubBrand
@@ -212,7 +220,7 @@ def _best_effort(db: Session, tell) -> None:
     """Telling the team must never fail the request that already saved the lead."""
     try:
         tell()
-    except Exception:  # noqa: BLE001
+    except Exception:
         db.rollback()
         logging.getLogger(__name__).exception("Lead notifications failed")
 
@@ -227,7 +235,7 @@ def _eligible_user(db: Session, sb: SubBrand, user_id: uuid.UUID) -> User:
 def preview(db: Session, actor: User, data: PreviewRequest) -> AssignmentPreview:
     sb = _managed_sub_brand(db, actor, data.sub_brand_id)
     pick = assignment.suggest(db, sb, data.phone, (data.email or "").strip().lower(), data.store)
-    ref = lambda u: {"id": u.id, "full_name": u.full_name, "store": u.store} if u else None  # noqa: E731
+    ref = lambda u: {"id": u.id, "full_name": u.full_name, "store": u.store} if u else None
     return AssignmentPreview(
         # An unavailable previous manager means a person has to decide, so nothing is suggested.
         suggested=None if pick.previous_unavailable else ref(pick.user), method=pick.method,
@@ -368,7 +376,7 @@ def import_leads(db: Session, actor: User, sub_brand_id: uuid.UUID, event_id: uu
             db.rollback()
             results.append(ImportRow(row=n, name=lead.full_name, outcome="error", message=e.message))
             continue
-        except Exception:  # noqa: BLE001
+        except Exception:
             # Rows saved so far stay saved; the rest of the file and the audit entry must still happen.
             db.rollback()
             logging.getLogger(__name__).exception("Import row %s failed", n)

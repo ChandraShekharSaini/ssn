@@ -1,9 +1,5 @@
-"""Optional email, extra phone numbers, notes, visits (attended by), file import and events.
-
-Runs against a migrated Postgres given by TEST_DATABASE_URL; skipped otherwise.
-"""
+"""Optional email, extra phone numbers, notes, visits (attended by), file import and events."""
 import io
-import os
 import uuid
 import zipfile
 from xml.sax.saxutils import escape
@@ -11,8 +7,6 @@ from xml.sax.saxutils import escape
 import pytest
 
 from tests.test_walk_in import Shop, _phone
-
-pytestmark = pytest.mark.skipif(not os.environ.get("TEST_DATABASE_URL"), reason="needs TEST_DATABASE_URL")
 
 
 @pytest.fixture

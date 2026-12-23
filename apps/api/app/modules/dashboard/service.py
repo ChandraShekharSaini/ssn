@@ -8,7 +8,8 @@ from app.core.access import brand_scope, sub_brand_scope
 from app.core.config import get_settings
 from app.modules.brands.models import Brand
 from app.modules.dashboard.schemas import CountBy, DashboardSummary, DayCount
-from app.modules.leads import repository, service as leads
+from app.modules.leads import repository
+from app.modules.leads import service as leads
 from app.modules.leads.models import Lead
 from app.modules.sub_brands.models import SubBrand
 from app.modules.users.models import Role, User
@@ -20,7 +21,7 @@ def summary(db: Session, user: User, date_from: date | None, date_to: date | Non
     tz = ZoneInfo(tz_name)
     now = datetime.now(tz)
     today = now.date()
-    start = lambda d: datetime(d.year, d.month, d.day, tzinfo=tz)  # noqa: E731
+    start = lambda d: datetime(d.year, d.month, d.day, tzinfo=tz)
     date_to = date_to or today
     date_from = date_from or date_to - timedelta(days=29)
     if date_from > date_to:

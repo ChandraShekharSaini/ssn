@@ -4,6 +4,7 @@ from functools import lru_cache
 from typing import Annotated, Literal
 
 from pydantic import Field, SecretStr, field_validator
+
 from pydantic_settings import (
     BaseSettings,
     DotEnvSettingsSource,
@@ -16,20 +17,36 @@ from pydantic_settings import (
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
+    # Controls development, production, or test behavior.
     environment: Literal["development", "production", "test"] = "development"
-    database_url: str = "postgresql+psycopg://leads:leads@localhost:5432/leads"
+
+    # Database connection string; defaults to a local SQLite file.
+    database_url: str = "sqlite:///./check-in.sqlite3"
+
     db_pool_size: int = 10
+
     db_max_overflow: int = 10
 
+    # Required application secret key.
     secret_key: SecretStr = Field(min_length=32)
+
+    # Authenticated session lifetime in minutes.
     session_ttl_minutes: int = 60 * 12
+
+    # Use secure cookies for HTTPS production deployments.
     cookie_secure: bool = False
+
+    # Controls API documentation visibility.
     docs_enabled: bool | None = None  # None = on outside production, off in production
+
+    # Allowed browser origins for cross-origin API requests.
     cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:5173"]
 
     # Web push (VAPID). Leave unset to run without push: the in-app bell still works.
     vapid_public_key: str | None = None
+
     vapid_private_key: SecretStr | None = None
+
     vapid_subject: str = "mailto:admin@example.com"
 
     # A visitor (same phone or email) checking in to the same sub-brand again inside this window is the
@@ -40,12 +57,23 @@ class Settings(BaseSettings):
     sales_email: str | None = None
 
     default_phone_region: str = "IN"
+
+    # Controls date and time boundaries for dashboards.
     app_timezone: str = "Asia/Kolkata"  # day/week/month boundaries on the dashboard
+
+    # Allows 5 login attempts per user/IP before temporarily blocking more attempts.
     login_rate_limit_attempts: int = 5
+
+    # The login limit lasts for 300 seconds (5 minutes).
     login_rate_limit_window_seconds: int = 300
+
+    # Stores idempotency keys for 24 hours to recognize duplicate requests and return the original result.
     idempotency_retention_hours: int = 24
+
+    # Maximum public lead submissions allowed per minute per IP.
     public_lead_rate_limit_per_minute: int = 20
 
+    # Configure settings precedence and protect the database URL from shell environment overrides.
     @classmethod
     def settings_customise_sources(
         cls,
@@ -80,17 +108,6 @@ class Settings(BaseSettings):
     def _env_name(cls, v: object) -> object:
         return v.strip().strip("\"'").lower() if isinstance(v, str) else v
 
-    @field_validator("database_url")
-    @classmethod
-    def _psycopg_driver(cls, v: str) -> str:
-        v = v.strip().strip("\"'")
-        # Hosted Postgres (Neon etc.) hands out postgres:// or postgresql:// URLs;
-        # SQLAlchemy would default those to psycopg2, which isn't installed.
-        for prefix in ("postgres://", "postgresql://"):
-            if v.startswith(prefix):
-                return "postgresql+psycopg://" + v[len(prefix):]
-        return v
-
     @field_validator("cors_origins", mode="before")
     @classmethod
     def _parse_origins(cls, v: object) -> object:
@@ -118,6 +135,7 @@ class Settings(BaseSettings):
         return self.environment == "production"
 
 
+# Load and cache the application settings so environment values are read only once.
 @lru_cache
 def get_settings() -> Settings:
     return Settings()  # type: ignore[call-arg]

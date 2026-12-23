@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.modules.users.schemas import StatusUpdate
 
-__all__ = ["BrandCreate", "BrandUpdate", "BrandOut", "BrandLimits", "BrandPlan", "StatusUpdate"]
+__all__ = ["BrandCreate", "BrandLimits", "BrandOut", "BrandPlan", "BrandUpdate", "StatusUpdate"]
 
 
 def _clean(v: str) -> str:

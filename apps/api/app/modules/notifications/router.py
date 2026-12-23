@@ -5,7 +5,12 @@ from app.core.config import get_settings
 from app.core.permissions import CurrentUser, Db
 from app.modules.notifications import service
 from app.modules.notifications.schemas import (
-    MarkRead, NotificationList, NotificationOut, PushConfig, PushSubscribe, PushUnsubscribe,
+    MarkRead,
+    NotificationList,
+    NotificationOut,
+    PushConfig,
+    PushSubscribe,
+    PushUnsubscribe,
 )
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])

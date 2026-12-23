@@ -10,7 +10,6 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, mo
 from app.core.config import get_settings
 from app.modules.users.models import Store
 
-
 # Mirrored in apps/web/src/lib/lead-options.ts
 LeadSource = Literal["Referral", "Website", "Social media", "Advertisement", "Architect/Designer", "Other"]
 ProjectStage = Literal["Planning", "Construction", "Renovation", "Ready to install"]

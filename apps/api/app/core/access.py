@@ -11,10 +11,12 @@ from app.modules.sub_brands.models import SubBrand
 from app.modules.users.models import Role, User, brand_admins
 
 
+# Find the brand IDs assigned to an admin.
 def _admin_brands(user: User):
     return select(brand_admins.c.brand_id).where(brand_admins.c.user_id == user.id)
 
 
+# Find the sub-brand IDs accessible to a sub-brand admin or manager.
 def _own_sub_brands(user: User):
     # Aliased so the subquery never auto-correlates with a SubBrand the caller already joined.
     own = aliased(SubBrand)
@@ -23,6 +25,7 @@ def _own_sub_brands(user: User):
     return select(own.id).where(own.id == user.sub_brand_id)
 
 
+# Create SQLAlchemy filters for the brands visible to the user.
 def brand_scope(user: User, brand_id_col) -> list[ColumnElement[bool]]:
     """Brands visible to the user. `brand_id_col` is the brand id column being filtered."""
     match user.role:
@@ -35,6 +38,7 @@ def brand_scope(user: User, brand_id_col) -> list[ColumnElement[bool]]:
             return [brand_id_col.in_(select(own.brand_id).where(own.id.in_(_own_sub_brands(user))))]
 
 
+# Create SQLAlchemy filters for the sub-brands visible to the user.
 def sub_brand_scope(user: User, sub_brand_id_col, brand_id_col) -> list[ColumnElement[bool]]:
     """Sub-brands visible to the user (works on SubBrand itself and on Lead)."""
     match user.role:
@@ -46,6 +50,7 @@ def sub_brand_scope(user: User, sub_brand_id_col, brand_id_col) -> list[ColumnEl
             return [sub_brand_id_col.in_(_own_sub_brands(user))]
 
 
+# Create SQLAlchemy filters for the users the actor can see and manage.
 def user_scope(actor: User) -> list[ColumnElement[bool]]:
     """Users the actor may see and manage: themselves plus everyone strictly lower in the hierarchy
     inside their tenancy (an admin's brands, a sub brand admin's sub-brands). Anyone below sees nobody."""

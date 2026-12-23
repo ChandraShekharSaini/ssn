@@ -1,10 +1,7 @@
 """Plan limits: 2 sub-brands and 2 stores per brand, 5 managers per store, unless a super admin raises them."""
-import os
 import uuid
 
 import pytest
-
-pytestmark = pytest.mark.skipif(not os.environ.get("TEST_DATABASE_URL"), reason="needs TEST_DATABASE_URL")
 
 PASSWORD = "Password123!"
 

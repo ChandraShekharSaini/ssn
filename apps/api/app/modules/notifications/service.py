@@ -110,7 +110,10 @@ def _push_all(db: Session, rows: list[Notification]) -> None:
 
 def _send(sub: PushSubscription, n: Notification) -> bool:
     """Returns True when the browser says the subscription no longer exists."""
-    from pywebpush import WebPushException, webpush  # imported lazily: only needed when push is configured
+    from pywebpush import (  # imported lazily: only needed when push is configured
+        WebPushException,
+        webpush,
+    )
 
     s = get_settings()
     payload = json.dumps({"title": n.title, "body": n.body, "url": n.url, "tag": f"check-in-{n.lead_id}"})
@@ -125,7 +128,7 @@ def _send(sub: PushSubscription, n: Notification) -> bool:
         if status in (404, 410):
             return True
         log.warning("Web push failed (%s) for subscription %s", status, sub.id)
-    except Exception:  # noqa: BLE001 - never let a flaky push service break check-ins
+    except Exception:
         log.warning("Web push error for subscription %s", sub.id, exc_info=True)
     return False
 

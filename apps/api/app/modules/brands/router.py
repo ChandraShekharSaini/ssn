@@ -5,7 +5,14 @@ from fastapi import APIRouter
 from app.common.responses import ApiResponse
 from app.core.permissions import AdminUser, CurrentUser, Db, SubBrandAdminUser, SuperAdminUser
 from app.modules.brands import service
-from app.modules.brands.schemas import BrandCreate, BrandLimits, BrandOut, BrandPlan, BrandUpdate, StatusUpdate
+from app.modules.brands.schemas import (
+    BrandCreate,
+    BrandLimits,
+    BrandOut,
+    BrandPlan,
+    BrandUpdate,
+    StatusUpdate,
+)
 
 router = APIRouter(prefix="/brands", tags=["brands"])
 

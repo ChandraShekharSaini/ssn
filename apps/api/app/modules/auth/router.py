@@ -7,7 +7,13 @@ from app.core.permissions import SESSION_COOKIE, CurrentUser, Db
 from app.core.security import hash_token
 from app.modules.auth import service
 from app.modules.auth.models import AuthSession
-from app.modules.auth.schemas import ChangePasswordRequest, LoginRequest, ProfileUpdate, SessionOut, UserOut
+from app.modules.auth.schemas import (
+    ChangePasswordRequest,
+    LoginRequest,
+    ProfileUpdate,
+    SessionOut,
+    UserOut,
+)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 

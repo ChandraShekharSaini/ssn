@@ -10,7 +10,15 @@ from app.modules.leads.schemas import ManagerOption
 from app.modules.sub_brands import service
 from app.modules.sub_brands.models import SubBrand
 from app.modules.sub_brands.schemas import (
-    AssigneePreview, AssignmentUpdate, LocationIn, LocationUpdate, PublicSubBrand, StatusUpdate, SubBrandCreate, SubBrandOut, SubBrandUpdate,
+    AssigneePreview,
+    AssignmentUpdate,
+    LocationIn,
+    LocationUpdate,
+    PublicSubBrand,
+    StatusUpdate,
+    SubBrandCreate,
+    SubBrandOut,
+    SubBrandUpdate,
 )
 
 router = APIRouter(prefix="/sub-brands", tags=["sub-brands"])

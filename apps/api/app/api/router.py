@@ -13,6 +13,7 @@ from app.modules.sub_brands.router import public_router as public
 from app.modules.sub_brands.router import router as sub_brands
 from app.modules.users.router import router as users
 
+
 api_router = APIRouter(prefix="/api/v1")
 for r in (auth, users, brands, sub_brands, public, leads, reports, dashboard, audit, search, notifications, events):
     api_router.include_router(r)

@@ -9,7 +9,6 @@
     "build": "npm run build --workspace @check-in/web",
     "test": "npm run test --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present",
-    "db:up": "docker compose up -d postgres",
     "db:migrate": "npm run migrate --workspace @check-in/api"
   },
   "devDependencies": {

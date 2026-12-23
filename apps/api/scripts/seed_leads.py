@@ -9,6 +9,9 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
 from sqlalchemy import select, update
 
 from app.cli import FIRST, GENERIC_REASONS, LAST, REASONS, _business_moment, _valid_phone
@@ -18,8 +21,6 @@ from app.modules.leads import service as leads
 from app.modules.leads.models import Lead
 from app.modules.leads.schemas import LeadCreate
 from app.modules.sub_brands.models import SubBrand
-from datetime import datetime
-from zoneinfo import ZoneInfo
 
 # (sub-brand name, demo lead count) -- same volumes as the original cli.py seed shape.
 SUB_BRAND_COUNTS = [

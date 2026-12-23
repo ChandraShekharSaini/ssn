@@ -18,6 +18,7 @@ SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 Db = Annotated[Session, Depends(get_db)]
 
 
+# Resolve the active user from the session cookie and validate CSRF protection for unsafe requests.
 def get_current_user(request: Request, db: Db) -> User:
     token = request.cookies.get(SESSION_COOKIE)
     if not token:
@@ -39,10 +40,12 @@ def get_current_user(request: Request, db: Db) -> User:
 CurrentUser = Annotated[User, Depends(get_current_user)]
 
 
+# Create a FastAPI dependency that allows only users with the required role or a higher role.
 def require_at_least(role: Role):
     """Role gate on the hierarchy. It only checks *tier*; row-level scope is enforced in the
     services via app.core.access, so passing this gate never implies access to a given row."""
 
+    # Check the current user's role rank and reject the request when it is too low.
     def checker(user: CurrentUser) -> User:
         if not user.role.rank >= role.rank:
             raise PermissionDeniedError("You do not have permission to perform this action")

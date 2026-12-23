@@ -1,7 +1,6 @@
 import uuid
 from datetime import datetime
 
-
 from sqlalchemy import Boolean, Index, Integer, String, Text, func, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 

@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field, field_validator
 from app.modules.brands.schemas import _clean, _color, _logo
 from app.modules.users.schemas import StatusUpdate
 
-__all__ = ["SubBrandCreate", "SubBrandUpdate", "AssignmentUpdate", "SubBrandOut", "AssigneePreview", "StatusUpdate"]
+__all__ = ["AssigneePreview", "AssignmentUpdate", "StatusUpdate", "SubBrandCreate", "SubBrandOut", "SubBrandUpdate"]
 
 
 class LocationIn(BaseModel):

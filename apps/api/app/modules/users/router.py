@@ -10,7 +10,7 @@ from app.modules.users.schemas import StatusUpdate, UserCreate, UserOut, UserUpd
 
 router = APIRouter(prefix="/users", tags=["users"])
 
-# Every route needs manager or above; which rows a caller can see or touch is decided in the
+# Every route needs sub-brand admin or above; which rows a caller can see or touch is decided in the
 # service from the role hierarchy (strictly lower tiers inside their own brands/sub-brands).
 
 

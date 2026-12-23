@@ -6,7 +6,12 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.access import brand_scope, sub_brand_scope, user_scope
-from app.core.exceptions import BusinessRuleError, ConflictError, NotFoundError, PermissionDeniedError
+from app.core.exceptions import (
+    BusinessRuleError,
+    ConflictError,
+    NotFoundError,
+    PermissionDeniedError,
+)
 from app.core.security import hash_password
 from app.modules.audit import service as audit
 from app.modules.brands import limits

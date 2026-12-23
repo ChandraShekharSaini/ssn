@@ -12,6 +12,7 @@ from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging
 
 settings = get_settings()
+
 configure_logging()
 
 app = FastAPI(
@@ -19,6 +20,8 @@ app = FastAPI(
     docs_url="/api/docs" if settings.show_docs else None,
     openapi_url="/api/openapi.json" if settings.show_docs else None,
 )
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
@@ -26,7 +29,11 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PATCH", "DELETE"],
     allow_headers=["Content-Type", "X-CSRF-Token", "Idempotency-Key"],
 )
+
+
+
 register_exception_handlers(app)
+
 app.include_router(api_router)
 
 
@@ -45,6 +52,10 @@ def ready() -> JSONResponse:
         # No credentials here: only the driver error type and the host being dialled.
         return JSONResponse(
             status_code=503,
-            content={"status": "db_unavailable", "host": engine.url.host, "error": type(exc).__name__},
+            content={
+                "status": "db_unavailable",
+                "host": engine.url.host,
+                "error": type(exc).__name__,
+            },
         )
     return JSONResponse({"status": "ok"})

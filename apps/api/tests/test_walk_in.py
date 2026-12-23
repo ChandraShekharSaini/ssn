@@ -1,21 +1,19 @@
 """Walk-in tool: assignment rules, staff registration, editing, reassignment, drawings and export.
 
-Runs against a migrated Postgres given by TEST_DATABASE_URL; skipped otherwise. Each test builds its
+Runs against the isolated SQLite test database configured in conftest.py. Each test builds its
 own brand and team, so assignment results don't depend on what other tests left behind.
 """
 import csv
 import io
 import itertools
-import os
 import time
 import uuid
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
 
 from tests.test_hierarchy import PASSWORD, Api
-
-pytestmark = pytest.mark.skipif(not os.environ.get("TEST_DATABASE_URL"), reason="needs TEST_DATABASE_URL")
 
 _n = itertools.count(int(time.time()) % 1_000_000 * 10 + 5)
 
@@ -89,11 +87,17 @@ class Shop:
 
     def age(self, lead_id):
         """Move a lead out of the duplicate-submit window."""
-        from sqlalchemy import text
+        from sqlalchemy import update
 
         from app.core.database import engine
+        from app.modules.leads.models import Lead
+
         with engine.begin() as c:
-            c.execute(text("update leads set created_at = created_at - interval '2 days' where id = :i"), {"i": lead_id})
+            c.execute(
+                update(Lead)
+                .where(Lead.id == uuid.UUID(lead_id))
+                .values(created_at=datetime.now(UTC) - timedelta(days=2))
+            )
 
 
 @pytest.fixture

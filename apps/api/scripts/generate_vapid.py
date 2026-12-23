@@ -13,7 +13,7 @@ v = Vapid()
 v.generate_keys()
 raw_pub = v.public_key.public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
 raw_priv = v.private_key.private_numbers().private_value.to_bytes(32, "big")
-b64 = lambda b: base64.urlsafe_b64encode(b).rstrip(b"=").decode()  # noqa: E731
+b64 = lambda b: base64.urlsafe_b64encode(b).rstrip(b"=").decode()
 print(f"VAPID_PUBLIC_KEY={b64(raw_pub)}")
 print(f"VAPID_PRIVATE_KEY={b64(raw_priv)}")
 print("VAPID_SUBJECT=mailto:you@yourcompany.com")

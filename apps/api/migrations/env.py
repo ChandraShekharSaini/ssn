@@ -1,9 +1,8 @@
 from logging.config import fileConfig
 
-from sqlalchemy import engine_from_config
-from sqlalchemy import pool
-
 from alembic import context
+from alembic.script import ScriptDirectory
+from sqlalchemy import engine_from_config, inspect, pool
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
@@ -18,9 +17,9 @@ if config.config_file_name is not None:
 # for 'autogenerate' support
 # from myapp import mymodel
 # target_metadata = mymodel.Base.metadata
-import app.models  # noqa: F401,E402
-from app.core.config import get_settings  # noqa: E402
-from app.core.database import Base  # noqa: E402
+import app.models  # noqa: F401
+from app.core.config import get_settings
+from app.core.database import Base
 
 config.set_main_option("sqlalchemy.url", get_settings().database_url.replace("%", "%%"))
 target_metadata = Base.metadata
@@ -70,11 +69,25 @@ def run_migrations_online() -> None:
 
     with connectable.connect() as connection:
         context.configure(
-            connection=connection, target_metadata=target_metadata
+            connection=connection,
+            target_metadata=target_metadata,
+            render_as_batch=connection.dialect.name == "sqlite",
         )
 
-        with context.begin_transaction():
-            context.run_migrations()
+        is_sqlite = connection.dialect.name == "sqlite"
+        version_table_exists = inspect(connection).has_table("alembic_version")
+        has_revision = version_table_exists and connection.exec_driver_sql(
+            "SELECT 1 FROM alembic_version LIMIT 1"
+        ).first() is not None
+        if is_sqlite and not has_revision:
+            Base.metadata.create_all(connection)
+            connection.commit()
+            script = ScriptDirectory.from_config(config)
+            context.get_context().stamp(script, script.get_current_head())
+            connection.commit()
+        else:
+            with context.begin_transaction():
+                context.run_migrations()
 
 
 if context.is_offline_mode():

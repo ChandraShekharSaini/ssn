@@ -6,15 +6,15 @@ Revises: 0016
 Every brand starts on the standard plan (2 / 2 / 5). A super admin raises a brand's numbers after a sale.
 Brands already above a number keep what they have; they just can't add more.
 """
-from typing import Sequence, Union
+from collections.abc import Sequence
 
 import sqlalchemy as sa
 from alembic import op
 
 revision: str = '0017'
-down_revision: Union[str, Sequence[str], None] = '0016'
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | Sequence[str] | None = '0016'
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 COLUMNS = (('max_sub_brands', '2'), ('max_stores', '2'), ('max_people_per_store', '5'))
 

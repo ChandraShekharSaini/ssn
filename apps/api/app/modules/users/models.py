@@ -4,13 +4,11 @@ from datetime import datetime
 from typing import Annotated
 
 from pydantic import StringConstraints
-from sqlalchemy import Boolean, Column, Enum, ForeignKey, String, Table, true
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy import Boolean, Column, Enum, ForeignKey, String, Table, Uuid, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.common.models import created_col, pk, updated_col
 from app.core.database import Base
-
 
 # The showrooms. Every sub-brand operates in each. Mirrored in apps/web/src/lib/lead-options.ts
 # The name of one of a sub-brand's store locations (see sub_brands/models.py).
@@ -41,8 +39,8 @@ _RANK = {
 brand_admins = Table(
     "brand_admins",
     Base.metadata,
-    Column("brand_id", UUID(as_uuid=True), ForeignKey("brands.id", ondelete="CASCADE"), primary_key=True),
-    Column("user_id", UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True),
+    Column("brand_id", Uuid(as_uuid=True), ForeignKey("brands.id", ondelete="CASCADE"), primary_key=True),
+    Column("user_id", Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True),
 )
 
 
@@ -58,10 +56,10 @@ class User(Base):
     # Tenancy: sub brand admins and managers belong to exactly one brand; admins to many
     # (brand_admins); super admins to none.
     brand_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("brands.id", ondelete="RESTRICT"), index=True)
+        Uuid(as_uuid=True), ForeignKey("brands.id", ondelete="RESTRICT"), index=True)
     # Managers: the one sub-brand whose check-ins they handle.
     sub_brand_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("sub_brands.id", ondelete="RESTRICT", use_alter=True,
+        Uuid(as_uuid=True), ForeignKey("sub_brands.id", ondelete="RESTRICT", use_alter=True,
                                        name="fk_users_sub_brand_id"), index=True)
     # Managers only: the store they sit in. They are given that store's walk-ins.
     store: Mapped[str | None] = mapped_column(String(80))

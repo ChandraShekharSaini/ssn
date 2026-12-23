@@ -6,15 +6,15 @@ Revises: 0011
 One way per account: after the upgrade nobody can tell which managers used to be receptionists,
 so back up the database first. Receptionists without a sub-brand become unplaced managers.
 """
-from typing import Sequence, Union
+from collections.abc import Sequence
 
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = '0012'
-down_revision: Union[str, Sequence[str], None] = '0011'
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | Sequence[str] | None = '0011'
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 ROLES = ('super_admin', 'admin', 'sub_brand_admin', 'manager')
 

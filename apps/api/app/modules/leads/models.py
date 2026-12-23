@@ -2,8 +2,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import ForeignKey, Index, Integer, LargeBinary, Numeric, String, Text
-from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy import ForeignKey, Index, Integer, LargeBinary, Numeric, String, Text, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.common.models import created_col, pk
@@ -15,7 +14,7 @@ from app.modules.users.models import User
 
 
 def _fk(table: str) -> Mapped[uuid.UUID]:
-    return mapped_column(UUID(as_uuid=True), ForeignKey(f"{table}.id", ondelete="RESTRICT"))
+    return mapped_column(Uuid(as_uuid=True), ForeignKey(f"{table}.id", ondelete="RESTRICT"))
 
 
 class LeadPhoto(Base):
@@ -55,7 +54,7 @@ class Lead(Base):
     phone: Mapped[str] = mapped_column(String(32))
     reason: Mapped[str] = mapped_column(String(500), server_default="")
     photo_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("lead_photos.id", ondelete="RESTRICT"))
+        Uuid(as_uuid=True), ForeignKey("lead_photos.id", ondelete="RESTRICT"))
     channel: Mapped[str] = mapped_column(String(16), server_default="walk_in")  # walk_in | phone | import
     store: Mapped[str | None] = mapped_column(String(80))  # which showroom the visit or enquiry is for
     location: Mapped[str | None] = mapped_column(String(200))  # the customer's own area
@@ -73,16 +72,16 @@ class Lead(Base):
     # Customer requirements, preferred site visit dates, special instructions. Visible to whoever can see the lead.
     notes: Mapped[str | None] = mapped_column(Text)
     event_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("events.id", ondelete="RESTRICT"))
+        Uuid(as_uuid=True), ForeignKey("events.id", ondelete="RESTRICT"))
     # The team member who most recently attended the customer (see LeadVisit for the full history).
     attended_by_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"))
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"))
     brand_id: Mapped[uuid.UUID] = _fk("brands")
     sub_brand_id: Mapped[uuid.UUID] = _fk("sub_brands")
     assigned_user_id: Mapped[uuid.UUID] = _fk("users")
     # NULL = submitted through the public form (no login).
     created_by: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"))
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"))
     created_at: Mapped[datetime] = created_col()
 
     brand: Mapped[Brand] = relationship(lazy="joined")
@@ -111,7 +110,7 @@ class LeadPhone(Base):
     )
 
     id: Mapped[uuid.UUID] = pk()
-    lead_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("leads.id", ondelete="CASCADE"))
+    lead_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("leads.id", ondelete="CASCADE"))
     phone: Mapped[str] = mapped_column(String(32))
     position: Mapped[int] = mapped_column(Integer)
 
@@ -123,7 +122,7 @@ class LeadVisit(Base):
     __table_args__ = (Index("ix_lead_visits_lead_id_visited_at", "lead_id", "visited_at"),)
 
     id: Mapped[uuid.UUID] = pk()
-    lead_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("leads.id", ondelete="CASCADE"))
+    lead_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("leads.id", ondelete="CASCADE"))
     attended_by_id: Mapped[uuid.UUID] = _fk("users")
     recorded_by_id: Mapped[uuid.UUID] = _fk("users")
     note: Mapped[str | None] = mapped_column(String(500))
@@ -140,7 +139,7 @@ class LeadFile(Base):
     __table_args__ = (Index("ix_lead_files_lead_id", "lead_id"),)
 
     id: Mapped[uuid.UUID] = pk()
-    lead_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("leads.id", ondelete="CASCADE"))
+    lead_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("leads.id", ondelete="CASCADE"))
     filename: Mapped[str] = mapped_column(String(200))
     content_type: Mapped[str] = mapped_column(String(64))
     size: Mapped[int] = mapped_column(Integer)
@@ -158,7 +157,7 @@ class IdempotencyKey(Base):
     key: Mapped[str] = mapped_column(String(128))
     request_hash: Mapped[str] = mapped_column(String(64))
     lead_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("leads.id", ondelete="CASCADE")
+        Uuid(as_uuid=True), ForeignKey("leads.id", ondelete="CASCADE")
     )
     created_at: Mapped[datetime] = created_col()
 
