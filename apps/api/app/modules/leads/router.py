@@ -70,6 +70,7 @@ def _created(db: Db, response: Response, actor, lead, created: bool, duplicate: 
                        data=service.to_created(lead, repeat, duplicate, can_open))
 
 
+# POST /api/v1/leads - Publicly create a check-in for a visitor, with rate limiting and idempotency.
 @router.post("", response_model=ApiResponse[CreatedLeadOut], status_code=201)
 def create_lead(body: LeadCreate, request: Request, db: Db, response: Response,
                 idempotency_key: IdemKey):
@@ -78,6 +79,7 @@ def create_lead(body: LeadCreate, request: Request, db: Db, response: Response,
     return _created(db, response, None, *service.create_checkin(db, None, body, idempotency_key))
 
 
+# POST /api/v1/leads/staff - Create a staff-recorded check-in or phone enquiry for the authenticated user.
 @router.post("/staff", response_model=ApiResponse[CreatedLeadOut], status_code=201)
 def create_staff_lead(body: StaffLeadCreate, user: CurrentUser, db: Db, response: Response,
                       idempotency_key: IdemKey):
@@ -85,12 +87,14 @@ def create_staff_lead(body: StaffLeadCreate, user: CurrentUser, db: Db, response
     return _created(db, response, user, *service.create_checkin(db, user, body, idempotency_key))
 
 
+# POST /api/v1/leads/assignment-preview - Preview manager assignment without exposing visitor contact details in a URL.
 @router.post("/assignment-preview", response_model=ApiResponse[AssignmentPreview])
 def assignment_preview(body: PreviewRequest, user: CurrentUser, db: Db):
     """POST so the visitor's phone and email never end up in URLs or access logs."""
     return ApiResponse(data=service.preview(db, user, body))
 
 
+# POST /api/v1/leads/import - Validate or import a CSV/XLSX file for a sub-brand.
 @router.post("/import", response_model=ApiResponse[ImportResult])
 async def import_leads(request: Request, user: SubBrandAdminUser, db: Db, sub_brand_id: uuid.UUID,
                        event_id: uuid.UUID | None = None, dry_run: bool = True):
@@ -110,6 +114,7 @@ async def import_leads(request: Request, user: SubBrandAdminUser, db: Db, sub_br
 Filters = Annotated[LeadFilters, Depends(filters)]
 
 
+# GET /api/v1/leads - Search and paginate leads visible to the authenticated user.
 @router.get("", response_model=ApiResponse[Page[LeadOut]])
 def list_leads(user: CurrentUser, db: Db, f: Filters, page: int = Query(1, ge=1),
                page_size: int = Query(20, ge=1, le=100)):
@@ -123,6 +128,7 @@ def _one(db: Db, lead) -> ApiResponse[LeadOut]:
     return ApiResponse(data=service.to_out(lead, repository.repeat_info(db, [lead]).get(lead.id, (0, None))))
 
 
+# GET /api/v1/leads/{lead_id}/photo - Download a visible lead's private customer photo.
 @router.get("/{lead_id}/photo", response_class=RawResponse)
 def get_lead_photo(lead_id: uuid.UUID, user: CurrentUser, db: Db):
     photo = service.get_photo(db, user, lead_id)
@@ -130,16 +136,19 @@ def get_lead_photo(lead_id: uuid.UUID, user: CurrentUser, db: Db):
                        headers={"Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff"})
 
 
+# GET /api/v1/leads/{lead_id} - Get details for one visible lead.
 @router.get("/{lead_id}", response_model=ApiResponse[LeadOut])
 def get_lead(lead_id: uuid.UUID, user: CurrentUser, db: Db):
     return _one(db, service.get(db, user, lead_id))
 
 
+# PATCH /api/v1/leads/{lead_id} - Update fields on one visible lead.
 @router.patch("/{lead_id}", response_model=ApiResponse[LeadOut])
 def update_lead(lead_id: uuid.UUID, body: LeadUpdate, user: CurrentUser, db: Db):
     return _one(db, service.update(db, user, lead_id, body))
 
 
+# PATCH /api/v1/leads/{lead_id}/assignee - Reassign a visible lead to another manager.
 @router.patch("/{lead_id}/assignee", response_model=ApiResponse[LeadOut])
 def reassign_lead(lead_id: uuid.UUID, body: Reassign, user: CurrentUser, db: Db):
     return _one(db, service.reassign(db, user, lead_id, body.assigned_user_id))
@@ -151,11 +160,13 @@ def _visit(v) -> VisitOut:
                     note=v.note, visited_at=v.visited_at)
 
 
+# GET /api/v1/leads/{lead_id}/visits - List recorded return visits for a lead.
 @router.get("/{lead_id}/visits", response_model=ApiResponse[list[VisitOut]])
 def list_visits(lead_id: uuid.UUID, user: CurrentUser, db: Db):
     return ApiResponse(data=[_visit(v) for v in service.list_visits(db, user, lead_id)])
 
 
+# POST /api/v1/leads/{lead_id}/visits - Record a return visit for a lead.
 @router.post("/{lead_id}/visits", response_model=ApiResponse[VisitOut], status_code=201)
 def record_visit(lead_id: uuid.UUID, body: VisitCreate, user: CurrentUser, db: Db):
     return ApiResponse(message="Visit recorded", data=_visit(service.record_visit(db, user, lead_id, body)))
@@ -166,11 +177,13 @@ def _file(row) -> FileOut:
                    created_at=row.created_at)
 
 
+# GET /api/v1/leads/{lead_id}/files - List files attached to a visible lead.
 @router.get("/{lead_id}/files", response_model=ApiResponse[list[FileOut]])
 def list_files(lead_id: uuid.UUID, user: CurrentUser, db: Db):
     return ApiResponse(data=[_file(r) for r in service.list_files(db, user, lead_id)])
 
 
+# POST /api/v1/leads/{lead_id}/files - Upload a file attachment for a visible lead.
 @router.post("/{lead_id}/files", response_model=ApiResponse[FileOut], status_code=201)
 async def upload_file(lead_id: uuid.UUID, request: Request, user: CurrentUser, db: Db,
                       filename: str = Query(max_length=255)):
@@ -180,6 +193,7 @@ async def upload_file(lead_id: uuid.UUID, request: Request, user: CurrentUser, d
     return ApiResponse(data=_file(service.add_file(db, user, lead_id, filename, await request.body())))
 
 
+# GET /api/v1/leads/{lead_id}/files/{file_id} - Download one attached file.
 @router.get("/{lead_id}/files/{file_id}", response_class=RawResponse)
 def download_file(lead_id: uuid.UUID, file_id: uuid.UUID, user: CurrentUser, db: Db):
     row = service.get_file(db, user, lead_id, file_id)
@@ -188,6 +202,7 @@ def download_file(lead_id: uuid.UUID, file_id: uuid.UUID, user: CurrentUser, db:
         "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
 
 
+# DELETE /api/v1/leads/{lead_id}/files/{file_id} - Remove one attached file.
 @router.delete("/{lead_id}/files/{file_id}", response_model=ApiResponse[None])
 def delete_file(lead_id: uuid.UUID, file_id: uuid.UUID, user: CurrentUser, db: Db):
     service.delete_file(db, user, lead_id, file_id)

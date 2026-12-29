@@ -11,6 +11,7 @@ from app.modules.users.models import Store
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 
 
+# GET /api/v1/dashboard/summary - Return lead totals and breakdown charts within the selected date/store scope.
 @router.get("/summary", response_model=ApiResponse[DashboardSummary])
 def summary(user: CurrentUser, db: Db, date_from: date | None = None, date_to: date | None = None,
             store: Store | None = None):

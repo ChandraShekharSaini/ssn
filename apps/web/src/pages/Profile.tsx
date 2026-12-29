@@ -89,11 +89,13 @@ function PasswordForm() {
       else setErr({ form: e.message });
     },
   });
+
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (f.next !== f.confirm) return setErr({ confirm: "Passwords don't match" });
     setErr({}); change.mutate();
   };
+  
   return (
     <Card>
       <CardHeader title="Password" description="Changing it signs you out everywhere else." action={<KeyRound className="size-5 text-muted-foreground" aria-hidden />} />

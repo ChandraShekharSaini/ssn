@@ -18,6 +18,7 @@ from app.modules.auth.schemas import (
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
+# POST /api/v1/auth/login - Validate email/password and create an HTTP-only session cookie.
 @router.post("/login", response_model=ApiResponse[SessionOut])
 def login(body: LoginRequest, request: Request, response: Response, db: Db):
     s = get_settings()
@@ -36,6 +37,7 @@ def login(body: LoginRequest, request: Request, response: Response, db: Db):
     return ApiResponse(data=SessionOut(user=UserOut.model_validate(user), csrf_token=session.csrf_token))
 
 
+# POST /api/v1/auth/logout - Delete the current session and remove its session cookie.
 @router.post("/logout", response_model=ApiResponse[None])
 def logout(request: Request, response: Response, db: Db):
     # Unauthenticated logout is harmless: it only deletes the caller's own session.
@@ -44,6 +46,7 @@ def logout(request: Request, response: Response, db: Db):
     return ApiResponse(message="Logged out", data=None)
 
 
+# GET /api/v1/auth/me - Return the currently authenticated user and its CSRF token.
 @router.get("/me", response_model=ApiResponse[SessionOut])
 def me(request: Request, user: CurrentUser, db: Db):
     session = db.scalar(
@@ -52,12 +55,14 @@ def me(request: Request, user: CurrentUser, db: Db):
     return ApiResponse(data=SessionOut(user=UserOut.model_validate(user), csrf_token=session.csrf_token))
 
 
+# PATCH /api/v1/auth/me - Update the authenticated user's display name.
 @router.patch("/me", response_model=ApiResponse[UserOut])
 def update_me(body: ProfileUpdate, user: CurrentUser, db: Db):
     """Self-service: name only. Email and role are admin-managed."""
     return ApiResponse(message="Profile updated", data=service.update_profile(db, user, body.full_name))
 
 
+# POST /api/v1/auth/change-password - Change the current user's password and sign out other devices.
 @router.post("/change-password", response_model=ApiResponse[None])
 def change_password(body: ChangePasswordRequest, request: Request, user: CurrentUser, db: Db):
     service.change_password(db, user, request.cookies[SESSION_COOKIE], body.current_password, body.new_password)

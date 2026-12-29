@@ -15,7 +15,7 @@ class SlidingWindow:
 
     # Initialize the limit and window; callers pass the key (IP for public leads or user ID for imports)
 
-   # Public check-in submissions: 20 requests per 60 seconds per IP by default.
+    # Public check-in submissions: 20 requests per 60 seconds per IP by default.
     #Lead imports: 10 imports per 60 seconds per signed-in user.
     # Login attempts 5 attempts per 5 minutes.
     # These settings are in app/core/config.py.

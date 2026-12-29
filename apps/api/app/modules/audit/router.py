@@ -33,6 +33,7 @@ class AuditOut(BaseModel):
     created_at: datetime
 
 
+# GET /api/v1/audit-logs - List audit records visible to an admin, with pagination and action/entity filters.
 @router.get("", response_model=ApiResponse[Page[AuditOut]])
 def list_logs(actor: AdminUser, db: Db, page: int = Query(1, ge=1), page_size: int = Query(25, ge=1, le=100),
               action: str | None = Query(None, max_length=64), entity_type: str | None = Query(None, max_length=64)):

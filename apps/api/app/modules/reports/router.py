@@ -23,6 +23,7 @@ def _safe(v: str) -> str:
     return "'" + v if v[:1] in ("=", "+", "-", "@", "\t", "\r") else v
 
 
+# GET /api/v1/reports/leads/export - Stream visible leads as a CSV using the same filters and scope as lead search.
 @router.get("/leads/export")
 def export_leads(user: CurrentUser, db: Db, f: Filters):
     """Same scoping and filters as GET /leads (shared repository)."""

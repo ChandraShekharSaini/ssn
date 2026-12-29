@@ -148,6 +148,8 @@ The authoritative ORM definitions are in each module's `models.py`; `apps/api/ap
 
 ## 5. Roles, authentication, and authorization
 
+For the complete sign-in sequence, cookie/session storage, CSRF behavior, configuration, Postman testing, and troubleshooting, see the [Authentication and authorization guide](./AUTHENTICATION.md).
+
 The backend role hierarchy is:
 
 ```text

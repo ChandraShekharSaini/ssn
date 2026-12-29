@@ -136,6 +136,8 @@ SQLite or PostgreSQL
 
 The JavaScript cannot read or modify the HTTP-only session cookie. The frontend stores only the CSRF token in memory and a small local hint to decide whether session restoration is worthwhile.
 
+For the full authentication and authorization explanation—including session cookies, CSRF, roles, deployment settings, Postman testing, and troubleshooting—see the [Authentication and authorization guide](docs/AUTHENTICATION.md).
+
 ### Reading scoped data
 
 1. The route receives `CurrentUser`.

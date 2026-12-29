@@ -105,7 +105,7 @@ sqlalchemy==2.0.58
     # via
     #   alembic
     #   reception-leads
-starlette==1.10.0
+starlette==1.10.0 
     # via fastapi
 typing-extensions==4.16.0
     # via

@@ -34,6 +34,7 @@ from app.modules.users.models import Role, User
 
 
 def to_out(lead: Lead, repeat: tuple[int, datetime | None] = (0, None)) -> LeadOut:
+    """Build the full API representation, including related people, event, and repeat-visit details."""
     return LeadOut(
         id=lead.id, full_name=lead.full_name, email=lead.email, phone=lead.phone, extra_phones=lead.extra_phones,
         reason=lead.reason, has_photo=lead.photo_id is not None,
@@ -52,6 +53,7 @@ def to_out(lead: Lead, repeat: tuple[int, datetime | None] = (0, None)) -> LeadO
 
 
 def to_created(lead: Lead, repeat_count: int, already: bool, can_open: bool) -> CreatedLeadOut:
+    """Build the smaller response returned after a check-in, avoiding disclosure of private lead fields."""
     return CreatedLeadOut(
         id=lead.id, full_name=lead.full_name, reason=lead.reason, has_photo=lead.photo_id is not None,
         brand={"id": lead.brand.id, "name": lead.brand.name},
@@ -62,10 +64,12 @@ def to_created(lead: Lead, repeat_count: int, already: bool, can_open: bool) -> 
 
 
 def _request_hash(data: LeadCreate) -> str:
+    """Fingerprint the submitted fields so an idempotency key cannot be reused for a different request."""
     return hashlib.sha256(data.model_dump_json().encode()).hexdigest()
 
 
 def _lock(db: Session, model, pk: uuid.UUID, *, write: bool = False):
+    """Read a row under a shared lock, or an exclusive lock when the caller will modify it."""
     # FOR SHARE: a concurrent reassignment/deactivation (UPDATE) waits for us, and
     # we wait for it, so the lead is always built from a consistent snapshot.
     # write=True is FOR UPDATE, used when we will change the row (the round-robin cursor).
@@ -88,6 +92,7 @@ def _can_manage(db: Session, actor: User, sub_brand_id: uuid.UUID) -> bool:
 
 
 def _managed_sub_brand(db: Session, actor: User, sub_brand_id: uuid.UUID) -> SubBrand:
+    """Load a sub-brand only when it falls within the actor's management scope."""
     sb = db.get(SubBrand, sub_brand_id) if _can_manage(db, actor, sub_brand_id) else None
     if sb is None:
         raise NotFoundError("Sub-brand not found")
@@ -103,14 +108,17 @@ def create_checkin(db: Session, actor: User | None, data: LeadCreate, idempotenc
     actor=None is the public form. Staff (StaffLeadCreate) may also log a phone enquiry and choose the manager."""
     req_hash = _request_hash(data)
 
+    # Return an earlier result for a client retry before repeating any write or notification work.
     existing = _replay(db, idempotency_key, req_hash)
     if existing:
         return existing, False, False
 
+    # Public check-ins default to walk-in; staff requests may specify channel, assignee, and attendee.
     channel = getattr(data, "channel", "walk_in")  # the public form has none
     chosen_id = getattr(data, "assigned_user_id", None)
     attended_id = getattr(data, "attended_by_id", None)
 
+    # Serialize check-ins for this sub-brand so duplicate checks and workload-based assignment stay consistent.
     sb = _lock(db, SubBrand, data.sub_brand_id, write=True)
     if sb is None:
         raise NotFoundError("Sub-brand not found")
@@ -122,6 +130,7 @@ def create_checkin(db: Session, actor: User | None, data: LeadCreate, idempotenc
         if chosen_id:
             raise PermissionDeniedError("You can only choose a manager in your own sub-brand")
     if dedupe:
+        # A recent same-person submission on the same channel is treated as a duplicate, not a second lead.
         # Email is optional: `== None` would match every lead that has none, so it only joins in when given.
         same_person = [Lead.phone == data.phone, *([Lead.email == data.email] if data.email else [])]
         recent = db.scalars(
@@ -133,6 +142,8 @@ def create_checkin(db: Session, actor: User | None, data: LeadCreate, idempotenc
         if recent is not None:
             db.rollback()  # release the sub-brand lock; nothing was changed
             return recent, False, True
+
+    # Confirm the target hierarchy is active and any supplied store/event/team member belongs to it.
     brand = _lock(db, Brand, sb.brand_id)
     if not sb.is_active:
         raise BusinessRuleError("This sub-brand is inactive")
@@ -145,8 +156,10 @@ def create_checkin(db: Session, actor: User | None, data: LeadCreate, idempotenc
     attendant = _attendant(db, sb, attended_id) if attended_id else None
 
     if chosen_id:
+        # Staff can override automation, but only with an eligible manager in this sub-brand.
         picked, method = _eligible_user(db, sb, chosen_id), "manual"
     else:
+        # Otherwise keep returning customers with their manager, or balance new leads by workload.
         pick = assignment.suggest(db, sb, data.phone, data.email, data.store)
         if pick.previous_unavailable and manages:
             raise BusinessRuleError("The manager this customer dealt with before is unavailable. Choose a manager")
@@ -155,8 +168,10 @@ def create_checkin(db: Session, actor: User | None, data: LeadCreate, idempotenc
     if assignee is None or not assignee.is_active:
         raise BusinessRuleError("This sub-brand has no active manager to take check-ins")
     if method in ("load", "previous_unavailable"):
+        # Advance the round-robin cursor only when a workload-based choice is actually committed.
         sb.last_assigned_user_id = assignee.id
 
+    # Store a normalized lead record and its contact numbers; new leads start in the "new" status.
     lead = Lead(
         full_name=data.full_name, email=data.email, phone=data.phone, reason=data.reason, channel=channel,
         store=data.store or assignee.store, location=data.location, lead_source=data.lead_source, customer_type=data.customer_type,
@@ -168,6 +183,7 @@ def create_checkin(db: Session, actor: User | None, data: LeadCreate, idempotenc
     )
     db.add(lead)
     db.flush()
+    # Save the retry key and optional first visit in the same transaction as the lead.
     db.add(IdempotencyKey(key=idempotency_key, request_hash=req_hash, lead_id=lead.id))
     if attendant is not None:
         db.add(LeadVisit(lead_id=lead.id, attended_by_id=attendant.id, recorded_by_id=actor.id))
@@ -180,6 +196,7 @@ def create_checkin(db: Session, actor: User | None, data: LeadCreate, idempotenc
         if existing:
             return existing, False, False
         raise
+    # Persist the lead and audit entry before attempting notifications, which are best effort.
     audit.record(db, actor.id if actor else None, "lead.create", "lead", lead.id, sub_brand_id=str(sb.id))
     db.commit()
     db.refresh(lead)
@@ -210,6 +227,7 @@ def attendants(db: Session, sb: SubBrand) -> list[User]:
 
 
 def _attendant(db: Session, sb: SubBrand, user_id: uuid.UUID) -> User:
+    """Resolve the requested attendee and reject inactive or unrelated users."""
     user = next((u for u in attendants(db, sb) if u.id == user_id), None)
     if user is None:
         raise BusinessRuleError("That person is not an active member of this sub-brand's team")
@@ -226,6 +244,7 @@ def _best_effort(db: Session, tell) -> None:
 
 
 def _eligible_user(db: Session, sb: SubBrand, user_id: uuid.UUID) -> User:
+    """Validate a manually selected assignee against the sub-brand's eligible active team."""
     user = next((u for u in assignment.eligible(db, sb) if u.id == user_id), None)
     if user is None:
         raise BusinessRuleError("That person is not an active manager of this sub-brand")
@@ -233,6 +252,7 @@ def _eligible_user(db: Session, sb: SubBrand, user_id: uuid.UUID) -> User:
 
 
 def preview(db: Session, actor: User, data: PreviewRequest) -> AssignmentPreview:
+    """Show the likely manager assignment for a staff check-in without creating or changing a lead."""
     sb = _managed_sub_brand(db, actor, data.sub_brand_id)
     pick = assignment.suggest(db, sb, data.phone, (data.email or "").strip().lower(), data.store)
     ref = lambda u: {"id": u.id, "full_name": u.full_name, "store": u.store} if u else None
@@ -244,19 +264,23 @@ def preview(db: Session, actor: User, data: PreviewRequest) -> AssignmentPreview
 
 
 def manager_options(db: Session, actor: User, sub_brand_id: uuid.UUID) -> list[ManagerOption]:
+    """List eligible assignees for a sub-brand together with each person's active-customer workload."""
     people = assignment.eligible(db, _managed_sub_brand(db, actor, sub_brand_id))
     load = assignment.workload(db, [p.id for p in people])
     return [ManagerOption(id=p.id, full_name=p.full_name, store=p.store, active_leads=load.get(p.id, 0)) for p in people]
 
 
 def _get_for_update(db: Session, actor: User, lead_id: uuid.UUID) -> Lead:
+    """Check access before taking an exclusive lock, then reload the lead under that lock."""
     get(db, actor, lead_id)  # scope check first, so locking never reveals anything
     _lock(db, Lead, lead_id, write=True)
     return get(db, actor, lead_id)
 
 
 def update(db: Session, actor: User, lead_id: uuid.UUID, data: LeadUpdate) -> Lead:
+    """Apply only supplied lead changes, validate related store/event data, audit, and commit."""
     lead = _get_for_update(db, actor, lead_id)
+    # Ignore omitted fields and avoid writing or auditing values that did not actually change.
     fields = data.model_dump(exclude_unset=True)
     extra = fields.pop("extra_phones", None)
     changed = {k: v for k, v in fields.items() if getattr(lead, k) != v}
@@ -267,6 +291,7 @@ def update(db: Session, actor: User, lead_id: uuid.UUID, data: LeadUpdate) -> Le
     for k, v in changed.items():
         setattr(lead, k, v)
     if extra is not None or "phone" in changed:
+        # Rebuild secondary phone entries without duplicating the primary or repeated numbers.
         wanted = _others(lead.phone, extra if extra is not None else lead.extra_phones)
         if wanted != lead.extra_phones:
             # Rows for numbers that stay are kept: replacing them would insert before deleting and trip the unique index.
@@ -292,6 +317,7 @@ def reassign(db: Session, actor: User, lead_id: uuid.UUID, user_id: uuid.UUID) -
     if target.id == old and lead.assignment_method != "previous_unavailable":
         db.rollback()
         return get(db, actor, lead_id)
+    # Record manual assignment and notify the new assignee only after the change commits.
     lead.assignee, lead.assignment_method = target, "manual"
     audit.record(db, actor.id, "lead.assign", "lead", lead.id, from_user_id=str(old), to_user_id=str(target.id),
                  sub_brand_id=str(lead.sub_brand_id))
@@ -306,10 +332,12 @@ def record_visit(db: Session, actor: User, lead_id: uuid.UUID, data: VisitCreate
     lead = _get_for_update(db, actor, lead_id)
     sb = db.get(SubBrand, lead.sub_brand_id)
     team = {u.id for u in attendants(db, sb)}
+    # Prefer the explicitly selected attendee, then the recording team member, then the lead's assignee.
     who = data.attended_by_id or (actor.id if actor.id in team else lead.assigned_user_id)
     attendant = _attendant(db, sb, who)
     visit = LeadVisit(lead_id=lead.id, attended_by_id=attendant.id, recorded_by_id=actor.id, note=data.note)
     db.add(visit)
+    # Keep the lead's latest attendee in sync while preserving every visit as history.
     lead.attended_by_id = attendant.id
     audit.record(db, actor.id, "lead.visit", "lead", lead.id, sub_brand_id=str(lead.sub_brand_id))
     db.commit()
@@ -318,6 +346,7 @@ def record_visit(db: Session, actor: User, lead_id: uuid.UUID, data: VisitCreate
 
 
 def list_visits(db: Session, actor: User, lead_id: uuid.UUID) -> list[LeadVisit]:
+    """Return a lead's visit history newest first, after confirming the actor can access that lead."""
     get(db, actor, lead_id)
     return list(db.scalars(select(LeadVisit).where(LeadVisit.lead_id == lead_id)
                            .order_by(LeadVisit.visited_at.desc(), LeadVisit.id)).unique())
@@ -332,6 +361,7 @@ def import_leads(db: Session, actor: User, sub_brand_id: uuid.UUID, event_id: uu
     like any other check-in. A customer already in the sub-brand (same phone or email) is skipped, so
     uploading the same file twice adds nothing. dry_run reports what would happen and writes nothing."""
     sb = _managed_sub_brand(db, actor, sub_brand_id)
+    # Imports require an active, manageable destination with at least one possible assignee.
     if not sb.is_active or not sb.brand.is_active:
         raise BusinessRuleError("This sub-brand is inactive")
     if event_id:
@@ -345,6 +375,7 @@ def import_leads(db: Session, actor: User, sub_brand_id: uuid.UUID, event_id: uu
     for n, item in importer.read_leads(data):
         name = str(item.get("full_name", ""))
         try:
+            # Validate and normalize each row independently so one bad row does not discard the file.
             lead = importer.build(item, sb.id, event_id)
             if lead.store and lead.store not in open_stores:
                 raise ValueError(f"{sb.name} has no location called {lead.store}")
@@ -352,6 +383,7 @@ def import_leads(db: Session, actor: User, sub_brand_id: uuid.UUID, event_id: uu
         except ValueError as e:
             results.append(ImportRow(row=n, name=name, outcome="error", message=str(e)))
 
+    # Load existing primary and secondary contacts once to skip already-known customers.
     phones = [x.phone for _, x in parsed]
     emails = [x.email for _, x in parsed if x.email]
     rows = db.execute(select(Lead.phone, Lead.email).where(
@@ -370,6 +402,7 @@ def import_leads(db: Session, actor: User, sub_brand_id: uuid.UUID, event_id: uu
                                      message="Already a customer of this sub-brand (same phone or email)"))
             continue
         try:
+            # Preview mode validates and counts rows but deliberately creates no leads.
             if not dry_run:
                 create_checkin(db, actor, lead, f"import-{uuid.uuid4()}", dedupe=False, notify=False)
         except AppError as e:
@@ -387,9 +420,11 @@ def import_leads(db: Session, actor: User, sub_brand_id: uuid.UUID, event_id: uu
         if lead.email:
             have_email.add(lead.email)
 
+    # Summarize every row outcome and cap the detailed problem list returned to the caller.
     skipped = sum(r.outcome == "skipped" for r in results)
     failed = len(results) - skipped
     if not dry_run:
+        # Record one summary audit entry for the completed import batch.
         audit.record(db, actor.id, "lead.import", "sub_brand", sb.id, created=ok, skipped=skipped, failed=failed,
                      event_id=str(event_id) if event_id else None)
         db.commit()
@@ -399,11 +434,13 @@ def import_leads(db: Session, actor: User, sub_brand_id: uuid.UUID, event_id: uu
 
 
 def _check_store(sb: SubBrand, store: str) -> None:
+    """Require the selected store to be an active location of the lead's sub-brand."""
     if not sb.has_store(store):
         raise BusinessRuleError(f"{sb.name} has no location called {store}")
 
 
 def _replay(db: Session, key: str, req_hash: str) -> Lead | None:
+    """Return the original lead for an identical idempotent retry; reject a reused key with changed data."""
     row = db.scalar(
         select(IdempotencyKey).where(IdempotencyKey.key == key)
     )
@@ -415,6 +452,7 @@ def _replay(db: Session, key: str, req_hash: str) -> Lead | None:
 
 
 def purge_expired_keys(db: Session) -> int:
+    """Remove expired retry keys and old unattached photos, then return the number of keys removed."""
     cutoff = datetime.now(UTC) - timedelta(hours=get_settings().idempotency_retention_hours)
     n = db.execute(delete(IdempotencyKey).where(IdempotencyKey.created_at < cutoff)).rowcount
     # Photos uploaded but never attached to a check-in.
@@ -430,11 +468,13 @@ _MAGIC = ((b"%PDF-", "application/pdf"), (b"\xff\xd8\xff", "image/jpeg"), (b"\x8
 
 
 def _clean_name(name: str) -> str:
+    """Reduce an uploaded filename to a printable basename before storing or returning it."""
     name = "".join(c for c in name.replace("\\", "/").rsplit("/", 1)[-1] if c.isprintable()).strip()
     return name[-200:] or "drawing"
 
 
 def list_files(db: Session, actor: User, lead_id: uuid.UUID) -> list[LeadFile]:
+    """List attachments only after verifying the actor can access the parent lead."""
     get(db, actor, lead_id)
     return list(db.scalars(select(LeadFile).where(LeadFile.lead_id == lead_id).order_by(LeadFile.created_at)))
 
@@ -448,24 +488,27 @@ def add_file(db: Session, actor: User, lead_id: uuid.UUID, filename: str, data: 
     ctype = next((c for sig, c in _MAGIC if data.startswith(sig)), None)
     if ctype is None:
         raise BusinessRuleError("Only PDF, JPG or PNG files can be uploaded. Share a link for other formats")
-    # Whoever just registered a visitor may attach drawings even if the lead went to a colleague (upload only).
+    # Give the original registrar a one-hour upload-only window, even if the lead was assigned to a colleague.
     mine = db.scalar(select(Lead.id).where(Lead.id == lead_id, Lead.created_by == actor.id,
                                            Lead.created_at >= datetime.now(UTC) - timedelta(hours=1)))
     if mine is None:
         get(db, actor, lead_id)
     lead = _lock(db, Lead, lead_id, write=True)  # the lock makes the count below reliable
+    # Enforce the per-lead attachment cap while holding the lead lock to prevent concurrent over-limit uploads.
     count = db.scalar(select(func.count()).select_from(LeadFile).where(LeadFile.lead_id == lead.id))
     if count >= MAX_FILES_PER_LEAD:
         raise BusinessRuleError(f"A check-in can hold {MAX_FILES_PER_LEAD} files. Remove one first")
     row = LeadFile(lead_id=lead.id, filename=_clean_name(filename), content_type=ctype, size=len(data),
                    data=data, uploaded_by=actor.id)
     db.add(row)
+    # Store the attachment in the database and keep an audit trail without recording its contents.
     audit.record(db, actor.id, "lead.file_add", "lead", lead.id, sub_brand_id=str(lead.sub_brand_id))
     db.commit()
     return row
 
 
 def get_file(db: Session, actor: User, lead_id: uuid.UUID, file_id: uuid.UUID) -> LeadFile:
+    """Fetch an attachment only when it belongs to the requested, accessible lead."""
     get(db, actor, lead_id)
     row = db.scalar(select(LeadFile).where(LeadFile.id == file_id, LeadFile.lead_id == lead_id))
     if row is None:
@@ -474,6 +517,7 @@ def get_file(db: Session, actor: User, lead_id: uuid.UUID, file_id: uuid.UUID) -
 
 
 def delete_file(db: Session, actor: User, lead_id: uuid.UUID, file_id: uuid.UUID) -> None:
+    """Delete an accessible lead attachment and record the removal in the audit log."""
     row = get_file(db, actor, lead_id, file_id)
     lead = get(db, actor, lead_id)
     db.delete(row)
@@ -482,6 +526,7 @@ def delete_file(db: Session, actor: User, lead_id: uuid.UUID, file_id: uuid.UUID
 
 
 def get_photo(db: Session, actor: User, lead_id: uuid.UUID) -> LeadPhoto:
+    """Return a lead's photo after access checks, or report that no photo is attached."""
     lead = get(db, actor, lead_id)
     photo = db.get(LeadPhoto, lead.photo_id) if lead.photo_id else None
     if photo is None:
@@ -490,6 +535,7 @@ def get_photo(db: Session, actor: User, lead_id: uuid.UUID) -> LeadPhoto:
 
 
 def get(db: Session, actor: User, lead_id: uuid.UUID) -> Lead:
+    """Fetch a lead through the scoped repository so inaccessible and nonexistent records look the same."""
     lead = repository.get_scoped(db, actor, lead_id)
     if lead is None:  # same response whether it doesn't exist or isn't yours
         raise NotFoundError("Check-in not found")

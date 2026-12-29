@@ -63,12 +63,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try { sessionStorage.setItem("tour-pending", "1"); } catch { /* storage unavailable */ }
     setUser(s.user);
   });
+
   const logout = () => withLoader("signing-out", async () => {
     await api.post("/auth/logout").catch(() => undefined);
     setCsrfToken("");
     hint.clear();
     setUser(null);
   });
+  
   return (
     <Ctx.Provider value={{ user, setUser, loading, transition, login, logout }}>
       {children}
