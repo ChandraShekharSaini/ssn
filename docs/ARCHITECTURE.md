@@ -132,6 +132,8 @@ Brand
               └── optional event
 ```
 
+For the complete table and foreign-key overview, see the [database architecture diagram (PNG)](../../database-architecture/image.png) or its [SVG source](../../database-architecture/database-architecture.svg). It reflects the checked-in SQLite database at Alembic revision `0018`.
+
 Important persistence concepts:
 
 - **Brand** is a tenant/business identity and carries plan limits.
@@ -189,6 +191,8 @@ Use this workflow to learn the main public path:
 7. The route returns a created-lead response. The frontend shows the confirmation state and attempts any file uploads separately.
 
 The duplicate guard is distinct from idempotency: idempotency handles replay of the same request key, while duplicate detection can return an earlier recent check-in for the same visitor/sub-brand/channel. Repeated visits outside the configured duplicate window remain records and can be marked as repeats.
+
+For the frontend-to-database flow of both safeguards, see the [idempotency and duplicate-detection diagram (PNG)](../../database-architecture/idempotency-duplicate-flow.png) or its [SVG source](../../database-architecture/idempotency-duplicate-flow.svg). For a step-by-step explanation, see the [idempotency README](./IDEMPOTENCY_README.md).
 
 ### Authenticated read/update
 

@@ -18,6 +18,8 @@ export function BrandDialog({ target, onClose }: { target: Brand | "new" | null;
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["brands"] }); toast.success(brand ? "Brand updated" : "Brand created"); onClose(); },
     onError: (e: ApiError) => { setErr(e.fields.name ?? (e.fields.logo_url ? "" : e.message)); setLogoErr(e.fields.logo_url ?? ""); },
   });
+
+  
   return (
     <Dialog open={!!target} onClose={onClose} title={brand ? "Edit brand" : "New brand"}>
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>

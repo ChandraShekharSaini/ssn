@@ -27,15 +27,15 @@ The cookie contains a random session secret, not a password or user profile. The
 
 ## 2. Important terms
 
-| Term | Meaning in this project |
-|---|---|
-| Authentication | Verifying which user is making a request. |
-| Authorization | Deciding what that authenticated user may do or see. |
-| Password hash | One-way Argon2id representation of the password in `users.password_hash`. It is verified, not decrypted. |
-| Session token | Random secret generated at login and sent in the browser's `session` cookie. |
-| `token_hash` | SHA-256 hash of the session token, stored in the `auth_sessions` table and used to find the session. |
-| CSRF token | A second random value returned to the frontend and sent in `X-CSRF-Token` on requests that can change data. It is not the session token and does not authenticate by itself. |
-| JWT | Not used by this application. The session is looked up in the database on each protected request. |
+| Term           | Meaning in this project                                                                                                                                                      |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Authentication | Verifying which user is making a request.                                                                                                                                    |
+| Authorization  | Deciding what that authenticated user may do or see.                                                                                                                         |
+| Password hash  | One-way Argon2id representation of the password in `users.password_hash`. It is verified, not decrypted.                                                                     |
+| Session token  | Random secret generated at login and sent in the browser's `session` cookie.                                                                                                 |
+| `token_hash`   | SHA-256 hash of the session token, stored in the `auth_sessions` table and used to find the session.                                                                         |
+| CSRF token     | A second random value returned to the frontend and sent in `X-CSRF-Token` on requests that can change data. It is not the session token and does not authenticate by itself. |
+| JWT            | Not used by this application. The session is looked up in the database on each protected request.                                                                            |
 
 ## 3. End-to-end login
 
@@ -167,13 +167,13 @@ Accounts are **not self-signup**. Authorized users create accounts through `POST
 
 All paths are under `/api/v1`.
 
-| Method and path | Purpose | Session / CSRF |
-|---|---|---|
-| `POST /auth/login` | Verify credentials, create session, set cookie, return user and CSRF token. | No existing session required. |
-| `POST /auth/logout` | Delete the session matching the supplied cookie and clear the cookie. Calling logout without a session is harmless. | No `CurrentUser` dependency; the frontend may still attach its CSRF header. |
-| `GET /auth/me` | Validate the session and return current user plus CSRF token. | Session cookie required; no CSRF header. |
-| `PATCH /auth/me` | Change the current user's display name. Email and role are managed elsewhere. | Session cookie and CSRF header required. |
-| `POST /auth/change-password` | Verify current password, change password, and remove other sessions. | Session cookie and CSRF header required. |
+| Method and path              | Purpose                                                                                                             | Session / CSRF                                                              |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `POST /auth/login`           | Verify credentials, create session, set cookie, return user and CSRF token.                                         | No existing session required.                                               |
+| `POST /auth/logout`          | Delete the session matching the supplied cookie and clear the cookie. Calling logout without a session is harmless. | No `CurrentUser` dependency; the frontend may still attach its CSRF header. |
+| `GET /auth/me`               | Validate the session and return current user plus CSRF token.                                                       | Session cookie required; no CSRF header.                                    |
+| `PATCH /auth/me`             | Change the current user's display name. Email and role are managed elsewhere.                                       | Session cookie and CSRF header required.                                    |
+| `POST /auth/change-password` | Verify current password, change password, and remove other sessions.                                                | Session cookie and CSRF header required.                                    |
 
 Other admin endpoints may create accounts or reset another user's password under their role and scope rules.
 
@@ -201,13 +201,13 @@ The login rate limit is an availability safeguard, not a substitute for strong p
 
 Relevant API settings are defined in `apps/api/app/core/config.py`:
 
-| Setting | Purpose |
-|---|---|
-| `SESSION_TTL_MINUTES` | Cookie and server-session lifetime; default 720 minutes. |
-| `COOKIE_SECURE` | Set `Secure` on the cookie and select `SameSite=None` when true. |
-| `CORS_ORIGINS` | Explicit browser origins allowed by the API. |
-| `LOGIN_RATE_LIMIT_ATTEMPTS` | Failed login attempts allowed per IP/email key; default 5. |
-| `LOGIN_RATE_LIMIT_WINDOW_SECONDS` | Login rate-limit window; default 300 seconds. |
+| Setting                           | Purpose                                                          |
+| --------------------------------- | ---------------------------------------------------------------- |
+| `SESSION_TTL_MINUTES`             | Cookie and server-session lifetime; default 720 minutes.         |
+| `COOKIE_SECURE`                   | Set `Secure` on the cookie and select `SameSite=None` when true. |
+| `CORS_ORIGINS`                    | Explicit browser origins allowed by the API.                     |
+| `LOGIN_RATE_LIMIT_ATTEMPTS`       | Failed login attempts allowed per IP/email key; default 5.       |
+| `LOGIN_RATE_LIMIT_WINDOW_SECONDS` | Login rate-limit window; default 300 seconds.                    |
 
 The frontend uses `withCredentials: true`; the API CORS middleware also enables credentials. For a separate HTTPS frontend/API deployment, configure the exact frontend origin in `CORS_ORIGINS` and set `COOKIE_SECURE=true`. Cross-site cookies require HTTPS when using `SameSite=None`. For local Vite development, the default is `COOKIE_SECURE=false`, `SameSite=Lax`, and the default allowed origin is `http://localhost:5173`.
 
@@ -225,32 +225,31 @@ The frontend uses `withCredentials: true`; the API CORS middleware also enables 
 
 Common results:
 
-| Status | Typical cause |
-|---|---|
-| `401` | Missing cookie, invalid/expired session, inactive user, or invalid credentials at login. |
-| `403 Invalid CSRF token` | Missing or stale CSRF header, or a token copied from a different login session. |
-| `403` permission denied | User authenticated, but role or authorization rules reject the operation. |
-| `422` | Request body or query parameters do not satisfy the endpoint schema. |
-| `429` | Login or current-password attempts exceeded the configured limit. |
+| Status                   | Typical cause                                                                            |
+| ------------------------ | ---------------------------------------------------------------------------------------- |
+| `401`                    | Missing cookie, invalid/expired session, inactive user, or invalid credentials at login. |
+| `403 Invalid CSRF token` | Missing or stale CSRF header, or a token copied from a different login session.          |
+| `403` permission denied  | User authenticated, but role or authorization rules reject the operation.                |
+| `422`                    | Request body or query parameters do not satisfy the endpoint schema.                     |
+| `429`                    | Login or current-password attempts exceeded the configured limit.                        |
 
 If you log in again, use the new CSRF token with the new session cookie. Do not copy real cookies, CSRF tokens, or passwords into tickets, screenshots, source code, or shared Postman collections.
 
 ## 13. Where the implementation lives
 
-| File | Responsibility |
-|---|---|
-| `apps/web/src/pages/Login.tsx` | Login form and error display. |
-| `apps/web/src/features/auth/AuthContext.tsx` | Frontend user state, login/logout actions, and session restoration. |
-| `apps/web/src/lib/api.ts` | Axios base URL, cookies, CSRF request header, and API error conversion. |
-| `apps/web/src/app/router.tsx` | Frontend route guards; convenience only, not the security boundary. |
-| `apps/api/app/modules/auth/router.py` | Login, logout, current-user, profile, and password endpoints. |
-| `apps/api/app/modules/auth/service.py` | Credential verification, session creation, logout, password changes, and login throttling. |
-| `apps/api/app/core/security.py` | Argon2id password hash/verification, secure token generation, and SHA-256 token hashing. |
-| `apps/api/app/core/permissions.py` | Cookie-session validation, CSRF check, and role dependencies. |
-| `apps/api/app/modules/auth/models.py` | `AuthSession` ORM model and `auth_sessions` database table. |
-| `apps/api/app/modules/auth/schemas.py` | Validated auth request and response shapes. |
-| `apps/api/app/core/config.py` | Session, cookie, CORS, and rate-limit settings. |
-| `apps/api/app/core/access.py` | Row-level brand/sub-brand/user scoping helpers. |
-| `apps/api/app/core/exceptions.py` | Consistent JSON errors, including 401 and 403 errors. |
-| `apps/api/app/modules/users/service.py` | Authorized account creation and administrative user management. |
-
+| File                                         | Responsibility                                                                             |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `apps/web/src/pages/Login.tsx`               | Login form and error display.                                                              |
+| `apps/web/src/features/auth/AuthContext.tsx` | Frontend user state, login/logout actions, and session restoration.                        |
+| `apps/web/src/lib/api.ts`                    | Axios base URL, cookies, CSRF request header, and API error conversion.                    |
+| `apps/web/src/app/router.tsx`                | Frontend route guards; convenience only, not the security boundary.                        |
+| `apps/api/app/modules/auth/router.py`        | Login, logout, current-user, profile, and password endpoints.                              |
+| `apps/api/app/modules/auth/service.py`       | Credential verification, session creation, logout, password changes, and login throttling. |
+| `apps/api/app/core/security.py`              | Argon2id password hash/verification, secure token generation, and SHA-256 token hashing.   |
+| `apps/api/app/core/permissions.py`           | Cookie-session validation, CSRF check, and role dependencies.                              |
+| `apps/api/app/modules/auth/models.py`        | `AuthSession` ORM model and `auth_sessions` database table.                                |
+| `apps/api/app/modules/auth/schemas.py`       | Validated auth request and response shapes.                                                |
+| `apps/api/app/core/config.py`                | Session, cookie, CORS, and rate-limit settings.                                            |
+| `apps/api/app/core/access.py`                | Row-level brand/sub-brand/user scoping helpers.                                            |
+| `apps/api/app/core/exceptions.py`            | Consistent JSON errors, including 401 and 403 errors.                                      |
+| `apps/api/app/modules/users/service.py`      | Authorized account creation and administrative user management.                            |
